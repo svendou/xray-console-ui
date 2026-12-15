@@ -73,7 +73,11 @@ test('public HTTP mode accepts the mapped host and origin', async () => {
   const headers = { Host: '187.7.197.58:40087', Origin: 'http://187.7.197.58:40087', 'Content-Type': 'application/json' }
   try {
     assert.equal((await fetch(`${base}/api/session`, { headers })).status, 200)
-    assert.equal((await fetch(`${base}/api/login`, { method: 'POST', headers, body: JSON.stringify({ username: 'admin', password: 'test-password-more-than-16' }) })).status, 200)
+    const login = await fetch(`${base}/api/login`, { method: 'POST', headers, body: JSON.stringify({ username: 'admin', password: 'test-password-more-than-16' }) })
+    assert.equal(login.status, 200)
+    headers.Cookie = login.headers.get('set-cookie').split(';')[0]
+    assert.equal((await (await fetch(`${base}/api/servers`, { headers })).json()).needsHttps, true)
+    assert.equal((await fetch(`${base}/api/servers`, { method:'POST', headers, body:JSON.stringify({op:'link'}) })).status,403)
   } finally {
     panel.closeStreams(); panel.server.closeAllConnections(); await new Promise(resolve => panel.server.close(resolve))
     rmSync(directory, { recursive: true, force: true })

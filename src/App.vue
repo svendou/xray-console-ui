@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Server } from 'lucide-vue-next'
+import Servers from './views/Servers.vue'
 import { Search, Sun, Moon, Monitor, LayoutDashboard, Layers, Cable, ScrollText, Settings2, Rocket, ArrowUpRight, ChevronRight, LogOut, Menu, X, Radio, LoaderCircle, ShieldCheck, BookOpen, Eye, EyeOff } from 'lucide-vue-next'
 import { role, snapshot, initialize, authenticated, loading, connected, error, notice, activeJob, api, connect, disconnect, time, demoLogin } from './store'
 import type { Snapshot } from './types'
@@ -10,8 +10,7 @@ const route = useRoute()
 const appVersion = `v${packageInfo.version}`
 const menuOpen = ref(false), username = ref('admin'), password = ref(''), loginError = ref(''), signingIn = ref(false), reveal = ref(false), helpOpen = ref(false)
 const nav = computed(() => [
-  ...(role.value==='admin' ? [{path:'/servers',label:'服务器',icon:Server}] : []),
-  {path:'/',label:role.value==='admin'?'本机':'概览',icon:LayoutDashboard},
+  {path:'/',label:'概览',icon:LayoutDashboard},
   ...(role.value==='user' ? [{path:'/servers',label:'授权',icon:ShieldCheck}] : []),
   {path:'/nodes',label:'节点',icon:Layers},
   {path:'/settings',label:'系统',icon:Settings2},
@@ -27,6 +26,9 @@ const inNodes = computed(() => nodeTabs.some(t => route.path === t.path))
 const preferences = ref<HTMLDialogElement>()
 watch(() => route.path, () => preferences.value?.close())
 const router = useRouter()
+watch([authenticated,role,()=>route.path],()=>{
+  if(authenticated.value && role.value==='admin' && route.path!=='/servers') void router.replace('/servers')
+})
 const themes = [
   { id: 'dark', icon: Moon, label: '深钛黑' },
   { id: 'light', icon: Sun, label: '浅色玻璃' },
@@ -54,7 +56,7 @@ function openSearch() {
 }
 function keys(e: KeyboardEvent) {
   if (e.key === 'Escape') menuOpen.value = helpOpen.value = false
-  if (authenticated.value && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+  if (authenticated.value && role.value==='user' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
     e.preventDefault()
     openSearch()
   }
@@ -74,7 +76,10 @@ async function login() {
     role.value=session.role
     await router.replace(role.value==='admin'?'/servers':'/')
     reveal.value=false
-    password.value = ''; snapshot.value = await api<Snapshot>('/snapshot'); authenticated.value = true; connect()
+    password.value = ''
+    snapshot.value = session.role==='user' ? await api<Snapshot>('/snapshot') : undefined
+    authenticated.value = true
+    if(session.role==='user')connect()
   } catch (e) { loginError.value = (e as Error).message }
   finally { signingIn.value = false }
 }
@@ -113,13 +118,13 @@ function focusContent() { document.getElementById('main-content')?.focus() }
     <header class="mast">
       <div class="mast-inner glass-specular">
         <RouterLink class="signature" :to="role==='admin'?'/servers':'/'"><img width="28" height="28" src="/favicon.svg" alt=""/>Xray Console <small>{{role==='admin'?'管理面板':'用户面板'}}</small></RouterLink>
-        <nav class="workspace-tabs" aria-label="主导航">
+        <span v-if="role==='admin'" style="flex:1"></span><nav v-else class="workspace-tabs" aria-label="主导航">
           <RouterLink v-for="item in nav" :key="item.path" :to="item.path" :class="{current: item.path==='/nodes'?inNodes:item.path===route.path}">
             <component :is="item.icon" :size="17" />{{ item.label }}
           </RouterLink>
         </nav>
-        <span v-if="snapshot?.demo" class="demo-flag">演示</span>
-        <button class="icon-button" aria-label="搜索" title="搜索页面和任务" @click="openSearch"><Search :size="18"/></button>
+        <span v-if="demoLogin" class="demo-flag">演示</span>
+        <button v-if="role==='user'" class="icon-button" aria-label="搜索" title="搜索页面和任务" @click="openSearch"><Search :size="18"/></button>
         <button class="icon-button" title="退出登录" aria-label="退出登录" @click="logout"><LogOut :size="17"/></button>
         <button class="icon-button" aria-label="偏好设置" title="偏好设置" @click="preferences?.showModal()"><Settings2 :size="19"/></button>
       </div>
@@ -132,16 +137,16 @@ function focusContent() { document.getElementById('main-content')?.focus() }
         </div>
         <button class="button secondary" @click="logout"><LogOut :size="16"/>退出登录</button>
       </dialog>
-      <dialog class="palette" ref="search" aria-label="搜索页面或任务" @click.self="search?.close()">
+      <dialog v-if="role==='user'" class="palette" ref="search" aria-label="搜索页面或任务" @click.self="search?.close()">
         <div><button class="icon-button palette-close" aria-label="关闭搜索" @click="search?.close()"><X :size="18"/></button><input autofocus v-model="query" type="search" placeholder="搜索页面或任务" aria-label="搜索页面或任务" @keydown.enter.prevent="results[0] && (router.push(results[0].path), search?.close())" />
         <RouterLink v-for="item in results" :key="item.path" :to="item.path" class="nav-item" @click="search?.close()"><component :is="item.icon" :size="18"/>{{ item.label }}</RouterLink>
         <p v-if="!results.length">未找到匹配页面</p></div>
       </dialog>
-      <nav v-if="inNodes" class="subnav" aria-label="节点管理">
+      <nav v-if="role==='user' && inNodes" class="subnav" aria-label="节点管理">
         <RouterLink v-for="tab in nodeTabs" :key="tab.path" :to="tab.path">{{ tab.label }}</RouterLink>
       </nav>
       <div v-if="error" class="connection-banner" role="alert">{{ error }}<span v-if="snapshot">最后更新 {{ time(snapshot.updatedAt) }}</span></div>
-      <main id="main-content" class="studio" tabindex="-1"><RouterView v-if="snapshot" /><div v-else class="empty-state"><LoaderCircle class="spin" /><p>正在读取服务器状态…</p><button class="button secondary" @click="initialize">重新连接</button></div></main>
+      <main id="main-content" class="studio" tabindex="-1"><Servers v-if="role==='admin'"/><RouterView v-else-if="snapshot" /><div v-else class="empty-state"><LoaderCircle class="spin" /><p>正在读取服务器状态…</p><button class="button secondary" @click="initialize">重新连接</button></div></main>
       <footer class="page-footer"><span>Xray Console UI <span class="footer-dot">·</span> {{ appVersion }}</span><span v-if="snapshot">最后同步 {{ time(snapshot.updatedAt) }}<span class="status-dot" :class="connected ? 'green' : 'amber'" /></span></footer>
     </div>
     <RouterLink v-if="activeJob && route.path !== '/logs'" to="/logs" class="active-task"><LoaderCircle :size="18" class="spin" /><div><strong>{{ activeJob.label }}</strong><small>{{ activeJob.logs.at(-1) || '任务准备中…' }}</small></div><span>查看进度</span><ChevronRight :size="17" /></RouterLink>

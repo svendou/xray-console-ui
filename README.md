@@ -2,16 +2,36 @@
 
 基于你提供的 `deploy-personal-vpn.sh`，用 Vue 3 + TypeScript + Vite 创建的中文 Web 管理台。支持深浅主题、桌面和手机。Node.js 后台使用标准库，不需要数据库。
 
-## 多机管理预览
+## 订阅管理
 
-单机可继续独立使用。A 与 B、C、D 安装相同版本，通过同一账号和两组独立密码登录。管理面板可管理多机，用户面板可管理本机、执行本机系统任务并签发密钥。两种角色都仅供服务器所有者使用。
+单机可继续独立使用。A 与 B、C、D 安装相同版本，通过同一账号和两组独立密码登录。管理面板仅管理订阅，用户面板可管理本机、执行本机系统任务并签发密钥。两种角色都仅供服务器所有者使用。
 
 1. 真实环境为各面板配置 HTTPS 反向代理和对应的 PANEL_ORIGIN，关闭 PANEL_ALLOW_INSECURE_HTTP。限制后端端口仅供反向代理访问。代理需转发 Authorization，避免在日志里记录订阅路径或密钥。远端地址需能通过公网 IPv4 访问。
 2. B、C、D 分别登录用户面板后打开「授权」，生成密钥并复制。默认可读取本机指标与节点，按需授权重启 Xray 和 Hysteria 2。每台仅保留一把有效密钥，换新或撤销会停止旧授权。已导出的节点仍可使用。
-3. 在 A 的「管理面板」接入各台的根地址和密钥，选填到期日、额度和已用量。每分钟同步，延迟为 A 到用户面板的 HTTPS 请求时间。流量按网卡上下行合计估算，按 UTC 每月指定日重置。告警不自动停机。
+3. A 登录管理面板，在「添加订阅」中选择订阅地址，或选择用户面板并输入根地址和密钥。管理端不提供本机操作或远程服务控制。
 4. 复制聚合链接导入客户端。也可单独添加 HTTPS 通用订阅，每 15 分钟刷新。支持明文或 Base64 的 VLESS、Hy2、Trojan、SS 链接，暂不解析 Clash YAML。按去掉备注的 URI 去重。更换聚合链接会立即停用旧地址。
 
 A 在数据目录的 servers.json 中保存远端密钥和节点，文件权限为 0600，请保护备份。用户面板仅保存本机签发密钥的摘要。演示环境模拟远端数据，请勿输入真实密钥。
+
+## 面板 HTTPS
+
+使用同机 Caddy 反向代理时，先将实际域名解析至服务器，确保 80、443 端口可用。将以下站点添加到 Caddyfile，域名和后端端口按实际情况替换。Caddy 会申请证书。
+
+```caddyfile
+panel.example.com {
+    reverse_proxy 127.0.0.1:40087
+}
+```
+
+代理生效后，修改 `/etc/xray-console-ui/panel.env` 中的对应项，保留原端口和密码文件。
+
+```ini
+PANEL_HOST=127.0.0.1
+PANEL_ORIGIN=https://panel.example.com
+PANEL_ALLOW_INSECURE_HTTP=0
+```
+
+使用 `systemctl restart xray-console-ui` 或 `rc-service xray-console-ui restart` 重启面板，通过 HTTPS 域名重新登录。仅修改环境变量无法提供证书。已使用其他反向代理时，请保留原始 Host 和 Authorization 头。
 
 ## 部署到真实 Linux 服务器
 

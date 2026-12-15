@@ -75,7 +75,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', u
   const sessions = new Map(), failures = new Map(), clients = new Map()
   const loopbackHosts = ['localhost', '127.0.0.1', '[::1]']
   const externalHost = !['localhost', '127.0.0.1', '::1'].includes(bindHost)
-  const allowedHosts = new Set(externalHost && origin ? [new URL(origin).hostname] : loopbackHosts)
+  const allowedHosts = new Set(externalHost && origin ? [new URL(origin).hostname] : [...loopbackHosts, ...(origin ? [new URL(origin).hostname] : [])])
   const acceptedOrigins = new Set([...(externalHost ? [] : loopbackHosts.map(host => `http://${host}:${port}`)), ...[origin, devOrigin].filter(Boolean)])
   let current, kernelStatus, history = [], previousCpu = cpuTimes(), collecting = false
   let demoSettings = { ...defaults, server: '203.0.113.24' }
@@ -222,7 +222,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', u
           jobs.start(action,{})
           return json(response,202,{accepted:true})
         }
-        if (!demo && !publicOrigin && (path==='/api/servers' || path.startsWith('/api/subscription/'))) {
+        if (!demo && !publicOrigin && path.startsWith('/api/subscription/')) {
           return json(response,403,{error:'多机管理需要配置 HTTPS 的 PANEL_ORIGIN 并关闭公网明文访问。'})
         }
         const publicHttpOrigin = allowPublicHttp && externalHost && request.headers.origin?.startsWith('http://')
@@ -237,7 +237,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', u
           const candidate = scryptSync(data.password, salt, 64)
           const adminOk = timingSafeEqual(candidate, passwordHash)
           const userOk = userHash && timingSafeEqual(candidate, userHash)
-          const role = adminOk ? 'admin' : userOk ? 'user' : null
+          const role = adminOk ? (userHash ? 'admin' : 'user') : userOk ? 'user' : null
           if (data.username !== username || !role) {
             for (const id of [key, '*']) { const previous = failures.get(id); failures.set(id, { count: previous && previous.until > Date.now() ? previous.count + 1 : 1, until: Date.now() + 60000 }) }
             return json(response, 401, { error: '管理密码不正确。' })
@@ -259,18 +259,26 @@ export function createPanel({ demo = false, username = 'admin', password = '', u
         const token = sessionFor(request)
         if (!token) return json(response, 401, { error: '请先登录管理台。' })
         if (path === '/api/servers') {
-          const input = request.method === 'POST' ? await body(request) : null
+          if (!demo && !publicOrigin) {
+            if (request.method === 'GET') return json(response,200,{needsHttps:true,servers:[],count:0})
+            return json(response,403,{error:'请先配置 HTTPS 访问地址。'})
+          }
           const user = sessions.get(token).role === 'user'
-          const grant = ['issue','revoke'].includes(input?.op)
-          if (input && user !== grant) return json(response,403,{error:'当前角色无权执行此操作。'})
+          const input = request.method === 'POST' ? await body(request) : null
+          const permitted = user ? ['issue','revoke'] : ['save','remove','refresh','rotate','link']
+          if (request.method === 'POST' && !permitted.includes(input?.op)) return json(response,403,{error:'当前角色无权执行此操作。'})
           const result = input ? await fleet.perform(input) : fleet.list()
           if (user) {
             const {origin,issued,allowRestart,secret} = result
             return json(response,200,{origin,issued,allowRestart,secret,servers:[],count:0})
           }
-          return json(response,200,result)
+          if (result.path) return json(response,200,{path:result.path})
+          const servers=result.servers.map(({id,name,host,count,busy,error,sourceError,synced}) =>
+            ({id,name,host,count,busy,error,sourceError,synced}))
+          return json(response,200,{servers,count:result.count})
         }
         if (path === '/api/logout' && request.method === 'POST') { sessions.delete(token); response.setHeader('Set-Cookie', 'xray_console_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); broadcast(); return json(response, 200, { ok: true }) }
+        if (sessions.get(token).role === 'admin') return json(response,403,{error:'管理端仅限订阅管理。'})
         await ready
         if (path === '/api/snapshot' && request.method === 'GET') return json(response, 200, { ...current, jobs: jobs.items })
         if (path === '/api/kernel-status' && request.method === 'GET') {

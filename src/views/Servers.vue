@@ -11,26 +11,16 @@ interface Machine {
   sample?:{latency:number;allowRestart:boolean;cpu:number|null; memory:number; uptime:number; device:string; services:Record<string,string>}
   lastAction?:{service:string; action:string; at:string; ok:boolean}
 }
-interface Result {issued?:string;origin?:string;secret?:string;allowRestart?:boolean;servers:Machine[];count:number}
+interface Result {needsHttps?:boolean;issued?:string;origin?:string;secret?:string;allowRestart?:boolean;servers:Machine[];count:number}
 const data=ref<Result>({servers:[],count:0})
 const failure=ref(''), saving=ref(false), issue=ref(''), loading=ref(true)
 const editor=ref<HTMLDialogElement>()
-const empty=()=>({id:'',name:'',host:'',secret:'',only:false,expires:'',quota:0,day:0,usedGiB:'' as string|number,source:'',removeSource:false,hasSource:false})
+const empty=()=>({id:'',name:'',host:'',secret:'',only:true,expires:'',quota:0,day:0,usedGiB:'' as string|number,source:'',removeSource:false,hasSource:false})
 const form=ref(empty())
 const confirm=ref<{title:string;message:string;payload:Record<string,string>}>()
-const remote=ref('')
-const current=computed(()=>data.value.servers.find(s=>s.id===remote.value))
 const fmt=(s?:string)=>s?new Date(s).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—'
-const fraction=(s:Machine)=>s.quota?Math.round(s.used/1024**3/s.quota*100):0
-const days=(s:Machine)=>s.expires?Math.round((Date.parse(s.expires)-Date.parse(new Date().toISOString().slice(0,10)))/86400000):Infinity
-const expiry=(s:Machine)=>days(s)<0?'已过期':days(s)===0?'今天到期':days(s)<=7?days(s)+' 天后到期':s.expires||'—'
-const warnings=computed(()=>data.value.servers.filter(s=>days(s)<=7 || fraction(s)>=90 || s.error || s.sourceError))
-const filter=ref('all')
-const visible=computed(()=>data.value.servers.filter(s=>filter.value==='all'||(filter.value==='attention'?warnings.value.includes(s):s.seen&&!s.error)))
-const online=computed(()=>data.value.servers.filter(s=>s.seen&&!s.error).length)
 const secret=ref(''),permission=ref(false)
 const panelUrl=computed(()=>data.value.origin||window.location.origin)
-const labels:Record<string,string>={xray:'Xray',hy2:'Hysteria 2',cloudflare:'Cloudflare',subscription:'订阅',mtproto:'Telegram'}
 function issueKey(){
   if(data.value.issued)confirm.value={title:'更换密钥？',message:'旧密钥立即失效，管理面板需要重新填写。',payload:{op:'issue'}}
   else change({op:'issue'})
@@ -67,7 +57,6 @@ async function change(payload:Record<string,unknown>){
     form.value.secret=''
     failure.value=''
     editor.value?.close()
-    if(payload.op==='remove')remote.value=''
     toast(payload.op==='control'?'远端已接收重启任务':payload.op==='save'?'已保存':'已更新')
   }catch(e){
     if(editor.value?.open)issue.value=(e as Error).message
@@ -77,9 +66,6 @@ async function change(payload:Record<string,unknown>){
 function save(){
   const f=form.value
   change({...f,host:f.only?'':f.host,source:f.only?f.source:'',secret:f.only?'':f.secret,op:'save',usedGiB:f.usedGiB===''?undefined:f.usedGiB})
-}
-function control(s:Machine,service:string,action:string){
-  confirm.value={title:'重启 '+labels[service]+'？',message:s.name+' · '+s.host+'。此操作只发往该服务器，现有连接可能中断。',payload:{op:'control',id:s.id,service,action}}
 }
 async function act(){
   const input=confirm.value?.payload
@@ -97,7 +83,15 @@ async function share(rotate=false){
 <template>
   <div class="page servers">
     <p role="alert" class="field-error" v-if="failure">{{failure}} <button class="text-link" @click="read">重试</button></p>
-    <section v-if="role==='user'" class="access">
+    <section v-if="data.needsHttps" class="setup">
+      <h1>{{role==='admin'?'订阅管理':'本机授权'}}</h1>
+      <h2>尚未启用 HTTPS</h2>
+      <p>请先为面板域名配置 HTTPS 反向代理，再更新 /etc/xray-console-ui/panel.env 并重启面板。</p>
+      <pre>PANEL_ORIGIN=https://panel.example.com
+PANEL_ALLOW_INSECURE_HTTP=0</pre>
+      <a class="text-link" href="https://github.com/svendou/xray-console-ui#面板-https" target="_blank" rel="noopener">配置示例</a>
+    </section>
+    <section v-else-if="role==='user'" class="access">
       <header class="bar"><h1><KeyRound :size="20"/>本机授权</h1><span :class="{ok:data.issued}">{{data.issued?'已授权':'未授权'}}</span></header>
       <div class="bar"><b>面板地址</b><span>{{panelUrl}}</span><button class="text-link" @click="copy(panelUrl)"><Copy :size="15"/>复制</button></div>
       <div class="bar"><b>当前权限</b>{{!data.issued?'仅本机管理':data.allowRestart?'读取指标与节点、重启服务':'只读指标与节点'}}</div>
@@ -107,66 +101,38 @@ async function share(rotate=false){
       <button class="button primary" :disabled="saving||!!failure" @click="issueKey"><KeyRound :size="16"/>{{data.issued?'更换密钥':'生成密钥'}}</button></div>
     </section>
     <template v-else>
-    <header class="bar"><h1>服务器</h1><button class="button primary" :disabled="!!failure && !data.servers.length" @click="edit()"><Plus :size="16"/>接入服务器</button></header>
-    <div class="summary">
-      <button @click="filter='all'" :aria-pressed="filter==='all'"><Server :size="18"/>全部 <strong>{{ data.servers.length }}</strong></button>
-      <button @click="filter='online'" :aria-pressed="filter==='online'"><Network :size="18"/>在线 <strong class="ok">{{ online }}</strong></button>
-      <button @click="filter='attention'" :aria-pressed="filter==='attention'"><TriangleAlert :size="18"/>需关注 <strong :class="{warn:warnings.length}">{{ warnings.length }}</strong></button>
-    </div>
+    <header class="bar"><h1>订阅管理</h1><button class="button primary" :disabled="loading || !!failure" @click="edit()"><Plus :size="16"/>添加订阅</button></header>
     <section class="bar merged glass-specular">
       <Link2 :size="18"/><h2>聚合订阅</h2><span>{{data.count}} 个节点</span>
       <button class="text-link" :disabled="!data.count" @click="share()"><Copy :size="16"/>复制链接</button>
       <button class="text-link" :disabled="!data.count" @click="confirm={title:'更换聚合链接？',message:'旧链接会立即失效，已导入的客户端需要重新订阅。',payload:{op:'rotate'}}"><RotateCw :size="15"/>更换链接</button>
     </section>
     <div v-if="loading" class="server-loading" role="status" aria-label="正在读取服务器"></div>
-    <p v-else-if="!data.servers.length" class="empty-state">暂无远程服务器</p>
-    <p v-else-if="!visible.length" class="empty-state">当前筛选下没有服务器</p>
-    <div v-else class="records">
-      <div class="record labels"><span>名称 / 地址</span><span title="管理面板到用户面板的 HTTPS 请求耗时">状态 / 延迟</span><span>CPU / 内存</span><span>已用 / 额度</span><span>到期日</span><span>订阅</span><span>操作</span></div>
-      <article v-for="s in visible" :key="s.id">
-        <div class="record scroll-reveal">
-          <button class="host-name" :aria-expanded="remote===s.id" @click="remote=remote===s.id?'':s.id"><span class="machine-icon"><component :is="s.host?Server:Link2" :size="17"/></span>{{s.name}}<small>{{s.host?s.host.slice(8):'通用订阅'}}</small></button>
-          <span :class="s.error?'bad':s.seen?'ok':''">{{s.busy?'同步中':!s.host?'仅订阅':s.error?'采集失败':s.seen?'在线':'待采集'}}<small>{{s.error?'上次 '+fmt(s.seen):s.sample?s.sample.latency+' ms':''}}</small></span>
-          <span><small class="mobile-label">CPU / 内存</small>{{s.sample?.cpu==null?'—':s.sample.cpu+'%'}} / {{s.sample?s.sample.memory+'%':'—'}}</span>
-          <span :class="{warn:fraction(s)>=90}"><small class="mobile-label">已用 / 额度</small>{{s.host?Number((s.used/1024**3).toFixed(2))+' GiB':'—'}} / {{s.quota?s.quota+' GiB':'—'}}<progress v-if="s.quota" max="100" :value="fraction(s)"/></span>
-          <span :class="{warn:days(s)<=7}"><small class="mobile-label">到期日</small>{{expiry(s)}}</span>
-          <span :class="{warn:s.sourceError}">{{s.hasSource?s.count+' 个节点':'未设置'}}<small>{{s.sourceError||''}}</small></span>
-          <div class="actions5">
-            <button class="text-link" @click="remote=remote===s.id?'':s.id">{{remote===s.id?'收起':'管理'}}</button>
-            <button class="icon-button" :disabled="s.busy||saving" aria-label="同步" title="同步指标和订阅" @click="change({op:'refresh',id:s.id})"><RefreshCw :size="15"/></button>
-            <button class="icon-button" :disabled="s.busy||saving" aria-label="编辑" title="编辑" @click="edit(s)"><Pencil :size="15"/></button>
-          </div>
+    <p v-else-if="!data.servers.length" class="empty-state">暂无订阅来源</p>
+    <div v-else class="sources">
+      <article class="source" v-for="s in data.servers" :key="s.id">
+        <div><b>{{s.name}}</b><small>{{s.host || '通用订阅'}}</small></div>
+        <span>{{s.count}} 个节点</span>
+        <span :class="{warn:s.error||s.sourceError}">{{s.busy?'同步中':s.error||s.sourceError||'已同步'}}<small>{{fmt(s.synced)}}</small></span>
+        <div class="actions5">
+          <button class="icon-button" :disabled="saving||s.busy" aria-label="同步" title="同步" @click="change({op:'refresh',id:s.id})"><RefreshCw :size="16"/></button>
+          <button class="icon-button" :disabled="saving||s.busy" aria-label="编辑" title="编辑" @click="edit(s)"><Pencil :size="16"/></button>
+          <button class="icon-button" :disabled="saving||s.busy" aria-label="移除" title="移除" @click="confirm={title:'移除 '+s.name+'？',message:'该来源的节点将从聚合订阅中移除。',payload:{op:'remove',id:s.id}}"><Trash2 :size="16"/></button>
         </div>
-        <section v-if="current?.id===s.id" class="detail">
-          <div class="bar"><b>{{s.name}}</b><button class="text-link bad" :disabled="saving||s.busy" @click="confirm={title:'移除 '+s.name+'？',message:'将删除本机记录和聚合订阅中的对应节点，远端服务保持运行。',payload:{op:'remove',id:s.id}}"><Trash2 :size="14"/>移除</button></div>
-          <p v-if="s.error" class="bad">{{s.error}}</p>
-          <p v-if="s.hasSource">订阅同步 {{fmt(s.synced)}}　{{s.sourceError}}</p>
-          <template v-if="s.sample">
-            <p>{{s.sample.device}} · 运行 {{duration(s.sample.uptime)}} · {{s.day?'每月 '+s.day+' 日重置':'累计计量'}}</p>
-            <div class="bar unit" v-for="(state,service) in s.sample.services" :key="service">
-              <b>{{labels[service]}}</b><span>{{s.error?'未知':state==='running'?'运行中':state==='stopped'?'未运行':state==='missing'?'未安装':state==='disabled'?'未启用':'未知'}}</span>
-              <button v-if="s.sample.allowRestart && ['xray','hy2'].includes(service) && state==='running'" class="text-link" :disabled="!!s.error||saving||s.busy" @click="control(s,String(service),'restart')"><RotateCw :size="15"/>重启</button>
-            </div>
-          </template>
-          <small v-if="s.lastAction">{{fmt(s.lastAction.at)}} · 重启 {{s.lastAction.service}} · {{s.lastAction.ok?'已提交':'失败'}}</small>
-        </section>
       </article>
     </div>
     </template>
-    <dialog @close="form.secret='';form.source=''" ref="editor" class="preferences server-editor" aria-label="服务器信息">
+    <dialog @close="form.secret='';form.source=''" ref="editor" class="preferences server-editor" aria-label="订阅来源">
       <form @submit.prevent="save">
-        <header class="bar"><h2>{{form.id?'编辑服务器':'添加服务器'}}</h2><button type="button" class="icon-button" aria-label="关闭" @click="editor?.close()"><X :size="18"/></button></header>
-        <div v-if="!form.id" class="switch"><button type="button" :aria-pressed="!form.only" @click="form.only=false">用户面板</button><button type="button" :aria-pressed="form.only" @click="form.only=true">仅订阅</button></div>
+        <header class="bar"><h2>{{form.id?'编辑订阅':'添加订阅'}}</h2><button type="button" class="icon-button" aria-label="关闭" @click="editor?.close()"><X :size="18"/></button></header>
+        <div v-if="!form.id" class="switch"><button type="button" :aria-pressed="form.only" @click="form.only=true">订阅地址</button><button type="button" :aria-pressed="!form.only" @click="form.only=false">用户面板</button></div>
         <template v-if="!form.only">
           <label>面板地址<input v-model.trim="form.host" type="url" required placeholder="https://panel.example.org"/></label>
           <label>接入密钥<input type="password" v-model.trim="form.secret" autocomplete="new-password" :required="!form.id" :placeholder="form.id?'留空保留原密钥':'xc_…'"/></label>
         </template>
         <label v-else>通用订阅地址<input type="url" v-model.trim="form.source" :required="!form.id" :placeholder="form.id?'留空保留原地址':'https://…'" autocomplete="off"/></label>
         <label>名称<input v-model.trim="form.name" :required="form.only" maxlength="48" :placeholder="form.only?'例如 东京 B':'默认使用域名'"/></label>
-        <details :open="!!form.id"><summary>到期日与流量设置</summary>
-        <div class="pair"><label>到期日<input type="date" v-model="form.expires"/></label><label v-if="!form.only">流量额度 (GiB)<input type="number" min="0" step="any" v-model.number="form.quota"/></label></div>
-        <div v-if="!form.only" class="pair"><label>校准已用量 (GiB)<input type="number" min="0" step="any" v-model.number="form.usedGiB" placeholder="保留当前值"/></label><label>计量周期<select v-model.number="form.day"><option :value="0">累计</option><option v-for="n in 28" :key="n" :value="n">每月 {{n}} 日</option></select></label></div>
-        </details>
+
         <p v-if="issue" role="alert" class="field-error">{{issue}}</p>
         <button class="button primary" :disabled="saving"><Save :size="16"/>{{saving?'保存并同步中…':'保存并同步'}}</button>
       </form>
@@ -175,12 +141,13 @@ async function share(rotate=false){
   </div>
 </template>
 <style scoped>
-.summary{display:flex;gap:28px;border-bottom:1px solid var(--border);margin-bottom:18px}
-.summary button{border:none;border-bottom:2px solid transparent;padding:12px 0;display:flex;gap:9px;align-items:center;background:transparent;color:var(--muted)}
-.summary button[aria-pressed=true]{border-color:var(--green);color:var(--text)}
-.summary strong{font-size:18px;font-variant-numeric:tabular-nums}
-@media(max-width:540px){.summary{gap:0;justify-content:space-between}.summary button{font-size:13px;gap:5px}.summary button svg{display:none}}
-
+.servers{max-width:920px;margin:auto;width:100%}
+.setup{line-height:2;overflow-wrap:anywhere}
+.setup h2{margin:28px 0 8px}
+.setup pre{white-space:pre-wrap;margin:12px 0;padding:14px;background:var(--surface)}
+.source{display:grid;grid-template-columns:2fr 1fr 1.5fr auto;align-items:center;gap:16px;padding:18px 8px;border-bottom:1px solid var(--border)}
+.source>*{min-width:0;overflow-wrap:anywhere}
+@media(max-width:700px){.source{grid-template-columns:1fr auto}.source>*:nth-child(even){text-align:right}}
 .bar,.actions5{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .bar{padding-block:16px}
 .bar h1,.bar h2,.bar b{margin-right:auto}

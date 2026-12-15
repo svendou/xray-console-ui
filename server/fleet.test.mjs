@@ -46,9 +46,15 @@ test('panel grants, revocation, subscription rotation and session separation',as
   headers.cookie=admin.headers.get('set-cookie').split(';')[0]
   assert.equal((await (await fetch(url+'/api/session',{headers})).json()).role,'admin')
   assert.equal((await post('servers',{op:'issue'})).status,403)
+  for(const path of ['snapshot','events','nodes','logs','kernel-status']) {
+    assert.equal((await fetch(url+'/api/'+path,{headers})).status,403)
+  }
+  assert.equal((await post('jobs',{action:'restart'})).status,403)
+  assert.equal((await post('servers',{op:'control'})).status,403)
   const row=await run({op:'save',host:'https://b.example.org',secret:next.secret})
   assert.equal(JSON.stringify(row).includes(next.secret),false)
   assert.equal(row.count,1)
+  assert.equal(row.servers[0].sample,undefined)
   const link=await run({op:'link'})
   assert.equal((await fetch(url+link.path)).status,200)
   const rotated=await run({op:'rotate'})

@@ -63,7 +63,7 @@ export async function initialize() {
     role.value = session.role || 'user'
     demoLogin.value = session.demo
     authenticated.value = session.authenticated
-    if (session.authenticated) { snapshot.value = await api<Snapshot>('/snapshot'); connect() }
+    if (session.authenticated && role.value==='user') { snapshot.value = await api<Snapshot>('/snapshot'); connect() }
   } catch (e) { error.value = (e as Error).message }
   finally { loading.value = false }
 }
