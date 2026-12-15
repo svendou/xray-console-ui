@@ -294,3 +294,40 @@ section[id]{scroll-margin-top:96px}
   .deploy-layout .field-grid{grid-template-columns:1fr}
   .deploy-layout .cf-tools .section-row{flex-wrap:wrap}
 }
+.simple-page .page-heading{gap:16px;flex-direction:row;flex-wrap:wrap;align-items:center;margin-bottom:20px}
+.simple-page .page-heading>div:first-child{margin-right:auto}
+.simple-page .panel:is(.service-table,.subscription-panel,.node-list,.settings-section,.kernel-menu-panel,.task-list,.log-viewer,.telegram-panel,.explanatory-panel,.danger-settings){
+  border-radius:0;border-width:1px 0;box-shadow:none;background:color-mix(in srgb,var(--surface) 52%,transparent)
+}
+.simple-page .control-strip{padding:12px 0;gap:12px;border:0;flex-wrap:wrap}
+.simple-page .heading-actions,.simple-page .service-action-row,.simple-page .service-update-actions{flex-wrap:wrap;gap:8px}
+.simple-page .control-strip .button,.simple-page .service-table .button{border-radius:8px;box-shadow:none}
+.simple-page .service-table-row{padding-block:14px}
+.simple-page .service-table-head,.simple-page .service-table-row{padding-inline:14px}
+.simple-page .service-table-row .service-icon{width:32px;height:32px}
+.simple-page .service-name-cell p{font-size:12px}
+.simple-page .options{border-top:1px solid var(--border);margin-top:18px}
+.simple-page summary{padding-block:14px;cursor:pointer;color:var(--text-secondary)}
+.simple-page .kernel-menu-panel,.simple-page .settings-section,.simple-page .subscription-panel{padding:18px}
+.simple-page .terminal-toolbar{flex-wrap:wrap}
+.simple-page .terminal-output{font-size:13px}
+.simple-page .job-picker{display:none}
+.simple-page .log-line{line-height:1.75}
+@media(min-width:1051px){
+ .simple-page :is(.service-table-row,.service-table-head){grid-template-columns:minmax(170px,1fr) 88px minmax(108px,.65fr) minmax(245px,1fr)}
+ .simple-page .service-table-row>:last-child,.simple-page .service-table-head>:last-child{justify-self:end;justify-content:flex-end}
+}
+@media(max-width:1050px){
+ .simple-page .service-table-row{grid-template-columns:minmax(0,1fr) auto}
+ .simple-page .service-table-row .service-version,.simple-page .service-table-row>:last-child{grid-column:1/-1;padding-left:0}
+ .simple-page .service-table-row .service-version{display:flex;flex-wrap:wrap;gap:12px}
+}
+@media(max-width:760px){
+ .simple-page .task-list{display:none}
+ .simple-page .job-picker{display:block;margin-bottom:12px}
+ .simple-page .button,.simple-page .text-link{min-height:44px}
+ .simple-page .heading-actions .button{flex:auto}
+ .simple-page .page-heading{gap:8px}
+ .simple-page .page-heading h1{font-size:22px}
+ .simple-page .terminal-toolbar input[type=search]{width:100%}
+}

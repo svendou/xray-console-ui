@@ -8,7 +8,8 @@ export const connected = ref(false)
 export const error = ref('')
 export const notice = ref('')
 export const serverLatency = ref<ServerLatency>()
-export const carrierLatency = ref<CarrierLatency[]>([])
+export const probing = ref<Record<string,boolean>>({})
+const probeTargets = new Map<string, {endpoint:string; at:number}>()
 export const carrierLatencyByNode = ref<Record<string, CarrierLatency[]>>({})
 export const activeJob = computed(() => snapshot.value?.jobs.find(j => j.state === 'running'))
 export const healthy = computed(() => snapshot.value?.services.filter(s => s.state === 'running').length ?? 0)
@@ -85,17 +86,22 @@ export async function measureServerLatency(): Promise<ServerLatency | undefined>
   toast(result.average == null ? '服务器延迟检测失败。' : '服务器延迟检测完成。')
   return result
 }
-export async function measureCarrierLatency(nodeId = 'server', quiet = false): Promise<CarrierLatency[]> {
+export async function measureCarrierLatency(nodeId: string, endpoint: string, force: boolean) {
+  const last = probeTargets.get(nodeId)
+  if (last?.endpoint === endpoint && (probing.value[nodeId] || (!force && Date.now()-last.at < 30000))) return
+  if (last?.endpoint !== endpoint) delete carrierLatencyByNode.value[nodeId]
+  const request = { endpoint, at: Date.now() }
+  probeTargets.set(nodeId, request)
+  probing.value[nodeId] = true
   try {
     const result = await api<{ results: CarrierLatency[] }>(`/carrier-latency?node=${encodeURIComponent(nodeId)}`)
-    carrierLatencyByNode.value = { ...carrierLatencyByNode.value, [nodeId]: result.results }
-    if (nodeId === 'server') carrierLatency.value = result.results
-    if (!quiet) toast(result.results.some(r => r.state === 'healthy') ? '检测完成' : result.results.some(r => r.state === 'error') ? '检测失败，请稍后重试' : result.results.some(r => r.state === 'failed') ? '目标超时' : '暂无可用探针')
-  } catch (e) {
+    if (probeTargets.get(nodeId) === request) carrierLatencyByNode.value[nodeId] = result.results
+  } catch {
+    if (probeTargets.get(nodeId) !== request) return
     carrierLatencyByNode.value[nodeId] = (['mobile','unicom','telecom'] as const).map((id,i) => ({id, label:['移动','联通','电信'][i], state:'error', latencyMs:null, measuredAt:null, source:'请求失败'}))
-    if (!quiet) toast((e as Error).message)
+  } finally {
+    if (probeTargets.get(nodeId) === request) probing.value[nodeId] = false
   }
-  return carrierLatencyByNode.value[nodeId] || []
 }
 export const stateLabel = (state: string) => ({ running: '运行中', stopped: '已停止', missing: '未安装', disabled: '未启用', unknown: '未知', succeeded: '已完成', failed: '失败', interrupted: '已中断' })[state] || state
 export function bytes(value: number, decimals = 2) {
