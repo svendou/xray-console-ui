@@ -2,6 +2,7 @@ import { ref, computed } from 'vue'
 import type { Snapshot, Job, ServerLatency, CarrierLatency } from './types'
 
 export const snapshot = ref<Snapshot>()
+export const role = ref<'admin'|'user'>('user')
 export const authenticated = ref(false)
 export const loading = ref(true)
 export const connected = ref(false)
@@ -58,7 +59,8 @@ export function connect() {
 export const demoLogin = ref(false)
 export async function initialize() {
   try {
-    const session = await api<{ authenticated: boolean; demo: boolean }>('/session')
+    const session = await api<{ authenticated: boolean; role?: 'admin'|'user'; demo: boolean }>('/session')
+    role.value = session.role || 'user'
     demoLogin.value = session.demo
     authenticated.value = session.authenticated
     if (session.authenticated) { snapshot.value = await api<Snapshot>('/snapshot'); connect() }

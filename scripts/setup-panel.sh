@@ -14,19 +14,28 @@ else echo '仅支持 systemd / OpenRC。' >&2; exit 1; fi
 mkdir -p /etc/xray-console-ui
 chmod 700 /etc/xray-console-ui
 PASSWORD_EXPORT_FILE=/root/xray-console-ui-password
-if [ "${PANEL_ROTATE_PASSWORD:-0}" = 1 ] || [ ! -f /etc/xray-console-ui/password ]; then
-  printf '%s' '12345' > /etc/xray-console-ui/password
+ADMIN_FILE=/etc/xray-console-ui/password
+USER_FILE=/etc/xray-console-ui/user-password
+new_password() { "$NODE_BIN" -p "require('node:crypto').randomBytes(18).toString('base64url')"; }
+if [ "${PANEL_ROTATE_PASSWORD:-0}" = 1 ]; then
+  new_password > "$ADMIN_FILE"
+  new_password > "$USER_FILE"
+elif [ ! -f "$ADMIN_FILE" ]; then
+  new_password > "$ADMIN_FILE"
+elif [ ! -f "$USER_FILE" ] && [ "$(cat "$ADMIN_FILE")" = '12345' ]; then
+  cp "$ADMIN_FILE" "$USER_FILE"
+  printf '%s' '12345.' > "$ADMIN_FILE"
 fi
-if [ "${PANEL_ROTATE_PASSWORD:-0}" = 1 ] || [ ! -f "$PASSWORD_EXPORT_FILE" ]; then
-  cp /etc/xray-console-ui/password "$PASSWORD_EXPORT_FILE"
-fi
-chmod 600 /etc/xray-console-ui/password "$PASSWORD_EXPORT_FILE"
+[ -f "$USER_FILE" ] || new_password > "$USER_FILE"
+cp "$ADMIN_FILE" "$PASSWORD_EXPORT_FILE"
+chmod 600 "$ADMIN_FILE" "$USER_FILE" "$PASSWORD_EXPORT_FILE"
 if [ ! -f /etc/xray-console-ui/panel.env ]; then
   printf '%s\n' 'PANEL_PASSWORD_FILE=/etc/xray-console-ui/password' 'PANEL_HOST=0.0.0.0' 'PANEL_PORT=40087' 'PANEL_ALLOW_INSECURE_HTTP=1' > /etc/xray-console-ui/panel.env
 fi
 grep -q '^PANEL_HOST=' /etc/xray-console-ui/panel.env || printf '%s\n' 'PANEL_HOST=0.0.0.0' >> /etc/xray-console-ui/panel.env
 grep -q '^PANEL_PORT=' /etc/xray-console-ui/panel.env || printf '%s\n' 'PANEL_PORT=40087' >> /etc/xray-console-ui/panel.env
 grep -q '^PANEL_ALLOW_INSECURE_HTTP=' /etc/xray-console-ui/panel.env || printf '%s\n' 'PANEL_ALLOW_INSECURE_HTTP=1' >> /etc/xray-console-ui/panel.env
+grep -Eq '^PANEL_USER_PASSWORD(_FILE)?=' /etc/xray-console-ui/panel.env || printf '%s\n' "PANEL_USER_PASSWORD_FILE=$USER_FILE" >> /etc/xray-console-ui/panel.env
 chmod 600 /etc/xray-console-ui/panel.env
 if [ "$INIT" = systemd ]; then
   cat > /etc/systemd/system/xray-console-ui.service <<UNIT
@@ -79,3 +88,4 @@ fi
 printf '%s\n' '面板服务已启动，访问地址：'
 "$NODE_BIN" "$APP_DIR/server/panel-url.mjs" /etc/xray-console-ui/panel.env
 printf '%s\n' "管理密码文件：$PASSWORD_EXPORT_FILE"
+printf '%s\n' "用户密码文件：$USER_FILE"

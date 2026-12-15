@@ -31,6 +31,7 @@ async function testLatency() { if (testing.value) return; testing.value = true; 
         <span class="status-dot"/>{{ !connected ? '连接中断' : !snapshot.installed ? '未部署' : healthy===enabled && enabled ? '运行正常' : '服务异常' }}
       </RouterLink>
     </header>
+    <Fleet/>
     <template v-if="snapshot.installed">
       <section class="throughput">
         <div class="counters">
@@ -55,7 +56,7 @@ async function testLatency() { if (testing.value) return; testing.value = true; 
         <div class="time-axis"><span v-for="s in samples.filter((_,i,a)=>i===a.length-1 || i%Math.ceil(a.length/4)===0 && i<a.length-3)" :key="s.time">{{ time(s.time) }}</span></div>
 
       </section>
-      <Fleet/>
+
       <div class="system-line">
         <RouterLink to="/settings">CPU {{ snapshot.cpu }}%　内存 {{ snapshot.memory }}%</RouterLink>
         <RouterLink to="/services">运行服务 {{ healthy }} / {{ enabled }}</RouterLink>

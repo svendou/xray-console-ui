@@ -4,10 +4,10 @@
 
 ## 多机管理预览
 
-单机可继续独立使用。A 与 B、C、D 安装相同版本，在「服务器」内切换视图。视图切换只改变操作入口，权限由各机独立签发的密钥决定。
+单机可继续独立使用。A 与 B、C、D 安装相同版本，通过同一账号和两组独立密码登录。管理面板可管理多机，用户面板可管理本机、执行本机系统任务并签发密钥。两种角色都仅供服务器所有者使用。
 
 1. 真实环境为各面板配置 HTTPS 反向代理和对应的 PANEL_ORIGIN，关闭 PANEL_ALLOW_INSECURE_HTTP。限制后端端口仅供反向代理访问。代理需转发 Authorization，避免在日志里记录订阅路径或密钥。远端地址需能通过公网 IPv4 访问。
-2. B、C、D 分别打开「用户面板」，生成密钥并复制。默认可读取本机指标与节点，按需授权重启 Xray 和 Hysteria 2。每台仅保留一把有效密钥，换新或撤销会停止旧授权。已导出的节点仍可使用。
+2. B、C、D 分别登录用户面板后打开「授权」，生成密钥并复制。默认可读取本机指标与节点，按需授权重启 Xray 和 Hysteria 2。每台仅保留一把有效密钥，换新或撤销会停止旧授权。已导出的节点仍可使用。
 3. 在 A 的「管理面板」接入各台的根地址和密钥，选填到期日、额度和已用量。每分钟同步，延迟为 A 到用户面板的 HTTPS 请求时间。流量按网卡上下行合计估算，按 UTC 每月指定日重置。告警不自动停机。
 4. 复制聚合链接导入客户端。也可单独添加 HTTPS 通用订阅，每 15 分钟刷新。支持明文或 Base64 的 VLESS、Hy2、Trojan、SS 链接，暂不解析 Clash YAML。按去掉备注的 URI 去重。更换聚合链接会立即停用旧地址。
 
@@ -23,7 +23,7 @@ A 在数据目录的 servers.json 中保存远端密钥和节点，文件权限�
 bash <(curl -fsSL https://raw.githubusercontent.com/svendou/xray-console-ui/main/scripts/install.sh)
 ```
 
-安装器会自动识别并安装 Node.js 22.12+ 和基础工具，下载 GitHub Release 的最新预构建包，校验后解压并启动 systemd 或 OpenRC 服务。服务器不会执行 `npm ci` 或前端构建。首次安装的默认密码为 `12345`，更新保留已有密码。
+安装器会自动识别并安装 Node.js 22.12+ 和基础工具，下载 GitHub Release 的最新预构建包，校验后解压并启动 systemd 或 OpenRC 服务。服务器不会执行 `npm ci` 或前端构建。首次安装分别生成管理密码和用户密码，保存在 `/etc/xray-console-ui/password` 和 `/etc/xray-console-ui/user-password`。升级时若仍使用旧版默认密码，该密码转为本机用户密码，管理密码在末尾增加英文句点。请立即分别更换，并使用 HTTPS。
 
 服务器需要运行 Linux、允许 root 操作并能够访问软件包源和 GitHub。无法识别包管理器的发行版需要手动安装依赖后再运行安装器。
 
@@ -52,7 +52,7 @@ cd /opt/xray-console-ui
 sh scripts/setup-panel.sh
 ```
 
-脚本会检查 Linux 和 Node.js 版本，首次安装使用默认管理密码 `12345`，更新保留现有密码，并安装 systemd 或 OpenRC 服务。密码由面板读取并同时保存到 `/etc/xray-console-ui/password` 和 `/root/xray-console-ui-password`，两个文件权限均为 600。默认监听 `0.0.0.0:40087`，可以让服务器面板把公网端口映射到内部 `40087`。
+脚本会检查 Linux 和 Node.js 版本，首次安装生成独立密码，更新保留自定义密码，并安装 systemd 或 OpenRC 服务。密码由面板读取并同时保存到 `/etc/xray-console-ui/password` 和 `/root/xray-console-ui-password`，两个文件权限均为 600。默认监听 `0.0.0.0:40087`，可以让服务器面板把公网端口映射到内部 `40087`。
 
 默认启用端口映射直连 HTTP。公网长期使用时请配置 HTTPS 反向代理，并关闭 `PANEL_ALLOW_INSECURE_HTTP`。
 
@@ -135,7 +135,7 @@ npm install
 npm run dev
 ```
 
-打开 http://127.0.0.1:5173 。`npm run dev` 同时启动前端和**演示后台**，登录账号是 `admin`，密码是 `12345`。演示包含完整的模拟安装、任务输出、服务启停和二维码；数据明确标记为模拟，不会在 Windows 上执行 Linux 安装命令。演示地址和密钥不能用于真实连接。
+打开 http://127.0.0.1:5173 。`npm run dev` 同时启动前端和**演示后台**，登录账号是 `admin`，管理密码是 `12345.`，用户密码是 `12345`。演示包含完整的模拟安装、任务输出、服务启停和二维码；数据明确标记为模拟，不会在 Windows 上执行 Linux 安装命令。演示地址和密钥不能用于真实连接。
 
 自动化测试执行 `npm test`。
 
@@ -155,6 +155,7 @@ npm run dev
 
 | 环境变量 | 默认值 | 用途 |
 |---|---|---|
+| `PANEL_USER_PASSWORD_FILE` | 无 | 本机用户密码文件，未配置时可用 PANEL_USER_PASSWORD 设置 |
 | `PANEL_PASSWORD_FILE` | 无 | 推荐的密码来源，读取受保护文件 |
 | `PANEL_PASSWORD` | 无 | 可代替密码文件；至少 5 个字符，不要提交到仓库 |
 | `PANEL_USERNAME` | `admin` | 管理账号；演示模式固定使用 `admin` |

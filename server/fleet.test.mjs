@@ -28,6 +28,7 @@ test('panel grants, revocation, subscription rotation and session separation',as
   }
   assert.equal((await fetch(url+'/api/servers')).status,401)
   const login=await post('login',{username:'admin',password:'12345'})
+  assert.equal((await login.json()).role,'user')
   headers.cookie=login.headers.get('set-cookie').split(';')[0]
   const peer=(key,action)=>fetch(url+'/api/peer',{method:action?'POST':'GET',headers:{
     Authorization:'Bearer '+key,'Content-Type':'application/json'},body:action?JSON.stringify({action}):undefined})
@@ -37,6 +38,14 @@ test('panel grants, revocation, subscription rotation and session separation',as
   const next=await run({op:'issue',allowRestart:true})
   assert.equal((await peer(first.secret)).status,401)
   assert.equal((await peer(next.secret,'reboot-server')).status,403)
+  const userCookie=headers.cookie
+  assert.equal((await post('servers',{op:'link'})).status,403)
+  const admin=await post('login',{username:'admin',password:'12345.'})
+  assert.equal((await admin.json()).role,'admin')
+  assert.equal((await post('servers',{op:'revoke'})).status,401)
+  headers.cookie=admin.headers.get('set-cookie').split(';')[0]
+  assert.equal((await (await fetch(url+'/api/session',{headers})).json()).role,'admin')
+  assert.equal((await post('servers',{op:'issue'})).status,403)
   const row=await run({op:'save',host:'https://b.example.org',secret:next.secret})
   assert.equal(JSON.stringify(row).includes(next.secret),false)
   assert.equal(row.count,1)
@@ -46,6 +55,9 @@ test('panel grants, revocation, subscription rotation and session separation',as
   assert.equal((await fetch(url+link.path)).status,404)
   await run({op:'remove',id:row.servers[0].id})
   assert.equal((await fetch(url+rotated.path)).status,404)
+  const local=await post('login',{username:'admin',password:'12345'})
+  headers.cookie=local.headers.get('set-cookie').split(';')[0]
+  assert.notEqual(headers.cookie,userCookie)
   await run({op:'revoke'})
   assert.equal((await peer(next.secret)).status,401)
 })

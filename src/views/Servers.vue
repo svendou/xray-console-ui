@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { Plus, RefreshCw, Copy, Server, Pencil, Trash2, X, KeyRound, Network, RotateCw, Link2, Save, TriangleAlert } from 'lucide-vue-next'
-import { api, snapshot, toast, copy, duration } from '../store'
+import { role, api, snapshot, toast, copy, duration } from '../store'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 
 interface Machine {
@@ -25,15 +25,12 @@ const fraction=(s:Machine)=>s.quota?Math.round(s.used/1024**3/s.quota*100):0
 const days=(s:Machine)=>s.expires?Math.round((Date.parse(s.expires)-Date.parse(new Date().toISOString().slice(0,10)))/86400000):Infinity
 const expiry=(s:Machine)=>days(s)<0?'已过期':days(s)===0?'今天到期':days(s)<=7?days(s)+' 天后到期':s.expires||'—'
 const warnings=computed(()=>data.value.servers.filter(s=>days(s)<=7 || fraction(s)>=90 || s.error || s.sourceError))
-const mode=ref(localStorage.getItem('server-view')||'admin')
+const filter=ref('all')
+const visible=computed(()=>data.value.servers.filter(s=>filter.value==='all'||(filter.value==='attention'?warnings.value.includes(s):s.seen&&!s.error)))
+const online=computed(()=>data.value.servers.filter(s=>s.seen&&!s.error).length)
 const secret=ref(''),permission=ref(false)
 const panelUrl=computed(()=>data.value.origin||window.location.origin)
 const labels:Record<string,string>={xray:'Xray',hy2:'Hysteria 2',cloudflare:'Cloudflare',subscription:'订阅',mtproto:'Telegram'}
-function switchMode(next:string){
-  secret.value=''
-  mode.value=next
-  localStorage.setItem('server-view',next)
-}
 function issueKey(){
   if(data.value.issued)confirm.value={title:'更换密钥？',message:'旧密钥立即失效，管理面板需要重新填写。',payload:{op:'issue'}}
   else change({op:'issue'})
@@ -99,13 +96,9 @@ async function share(rotate=false){
 </script>
 <template>
   <div class="page servers">
-    <header class="bar top">
-      <div class="switch"><button :aria-pressed="mode==='admin'" @click="switchMode('admin')"><Network :size="16"/>管理面板</button><button :aria-pressed="mode==='user'" @click="switchMode('user')"><KeyRound :size="16"/>用户面板</button></div>
-      <span class="machine"><Server :size="15"/>{{snapshot?.hostname}}</span>
-    </header>
     <p role="alert" class="field-error" v-if="failure">{{failure}} <button class="text-link" @click="read">重试</button></p>
-    <section v-if="mode==='user'" class="access">
-      <header class="bar"><h1>本机授权</h1><span :class="{ok:data.issued}">{{data.issued?'已授权':'未授权'}}</span></header>
+    <section v-if="role==='user'" class="access">
+      <header class="bar"><h1><KeyRound :size="20"/>本机授权</h1><span :class="{ok:data.issued}">{{data.issued?'已授权':'未授权'}}</span></header>
       <div class="bar"><b>面板地址</b><span>{{panelUrl}}</span><button class="text-link" @click="copy(panelUrl)"><Copy :size="15"/>复制</button></div>
       <div class="bar"><b>当前权限</b>{{!data.issued?'仅本机管理':data.allowRestart?'读取指标与节点、重启服务':'只读指标与节点'}}</div>
       <div class="bar" v-if="data.issued"><b>最近签发</b>{{fmt(data.issued)}}<button class="text-link bad" :disabled="saving" @click="confirm={title:'撤销授权？',message:'管理面板将无法继续同步本机。已导出的节点仍可使用。',payload:{op:'revoke'}}">撤销密钥</button></div>
@@ -114,7 +107,12 @@ async function share(rotate=false){
       <button class="button primary" :disabled="saving||!!failure" @click="issueKey"><KeyRound :size="16"/>{{data.issued?'更换密钥':'生成密钥'}}</button></div>
     </section>
     <template v-else>
-    <header class="bar"><h1>服务器 <small>{{data.servers.length}}</small><small class="attention warn" v-if="warnings.length"><TriangleAlert :size="14"/>{{warnings.length}} 台需关注</small></h1><button class="button primary" :disabled="!!failure && !data.servers.length" @click="edit()"><Plus :size="16"/>接入服务器</button></header>
+    <header class="bar"><h1>服务器</h1><button class="button primary" :disabled="!!failure && !data.servers.length" @click="edit()"><Plus :size="16"/>接入服务器</button></header>
+    <div class="summary">
+      <button @click="filter='all'" :aria-pressed="filter==='all'"><Server :size="18"/>全部 <strong>{{ data.servers.length }}</strong></button>
+      <button @click="filter='online'" :aria-pressed="filter==='online'"><Network :size="18"/>在线 <strong class="ok">{{ online }}</strong></button>
+      <button @click="filter='attention'" :aria-pressed="filter==='attention'"><TriangleAlert :size="18"/>需关注 <strong :class="{warn:warnings.length}">{{ warnings.length }}</strong></button>
+    </div>
     <section class="bar merged">
       <Link2 :size="18"/><h2>聚合订阅</h2><span>{{data.count}} 个节点</span>
       <button class="text-link" :disabled="!data.count" @click="share()"><Copy :size="16"/>复制链接</button>
@@ -122,9 +120,10 @@ async function share(rotate=false){
     </section>
     <div v-if="loading">正在读取…</div>
     <p v-else-if="!data.servers.length" class="empty-state">暂无远程服务器</p>
+    <p v-else-if="!visible.length" class="empty-state">当前筛选下没有服务器</p>
     <div v-else class="records">
       <div class="record labels"><span>名称 / 地址</span><span title="管理面板到用户面板的 HTTPS 请求耗时">状态 / 延迟</span><span>CPU / 内存</span><span>已用 / 额度</span><span>到期日</span><span>订阅</span><span>操作</span></div>
-      <article v-for="s in data.servers" :key="s.id">
+      <article v-for="s in visible" :key="s.id">
         <div class="record">
           <button class="host-name" :aria-expanded="remote===s.id" @click="remote=remote===s.id?'':s.id">{{s.name}}<small>{{s.host?s.host.slice(8):'通用订阅'}}</small></button>
           <span :class="s.error?'bad':s.seen?'ok':''">{{s.busy?'同步中':!s.host?'仅订阅':s.error?'采集失败':s.seen?'在线':'待采集'}}<small>{{s.error?'上次 '+fmt(s.seen):s.sample?s.sample.latency+' ms':''}}</small></span>
@@ -176,6 +175,12 @@ async function share(rotate=false){
   </div>
 </template>
 <style scoped>
+.summary{display:flex;gap:28px;border-bottom:1px solid var(--border);margin-bottom:18px}
+.summary button{border:none;border-bottom:2px solid transparent;padding:12px 0;display:flex;gap:9px;align-items:center;background:transparent;color:var(--muted)}
+.summary button[aria-pressed=true]{border-color:var(--green);color:var(--text)}
+.summary strong{font-size:18px;font-variant-numeric:tabular-nums}
+@media(max-width:540px){.summary{gap:0;justify-content:space-between}.summary button{font-size:13px;gap:5px}.summary button svg{display:none}}
+
 .bar,.actions5{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .bar{padding-block:16px}
 .bar h1,.bar h2,.bar b{margin-right:auto}

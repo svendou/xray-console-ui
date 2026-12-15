@@ -19,6 +19,7 @@ const script = resolve(root, 'scripts/deploy-personal-vpn.sh')
 if (!existsSync(script)) throw new Error('缺少 scripts/deploy-personal-vpn.sh。')
 const panel = createPanel({
   demo, username: process.env.PANEL_USERNAME || 'admin', password: process.env.PANEL_PASSWORD_FILE ? readFileSync(process.env.PANEL_PASSWORD_FILE, 'utf8').replace(/\r?\n$/, '') : process.env.PANEL_PASSWORD,
+  userPassword: process.env.PANEL_USER_PASSWORD_FILE ? readFileSync(process.env.PANEL_USER_PASSWORD_FILE,'utf8').replace(/\r?\n$/, '') : process.env.PANEL_USER_PASSWORD,
   dataDir: process.env.PANEL_DATA_DIR || resolve(root, '.panel-data', demo ? 'demo' : 'live'),
   script, origin, devOrigin: process.env.DEV_FRONTEND_ORIGIN, dist: resolve(root, 'dist'), allowPublicHttp,
   bindHost: host, port,

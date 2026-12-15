@@ -145,3 +145,31 @@ dialog.inspector{position:fixed;margin:0 0 0 auto;padding:0;width:min(430px,100%
  .app-shell .active-task,.toast-message{bottom:calc(74px + env(safe-area-inset-bottom))}
 }
 @media(prefers-reduced-motion:reduce){.inspector[open]{animation:none}}
+/* Role-specific workspaces */
+.signature small{font-size:12px;color:var(--green);padding-left:12px;border-left:1px solid var(--border)}
+:root[data-theme=light]{--green:#007756;--teal:#2464ac}
+body .ambient-mesh{background:var(--bg);filter:none}
+.login-screen .login-shell{width:min(370px,100%);display:block}
+.login-screen .login-panel{background:transparent;border:0;box-shadow:none;padding:12px;backdrop-filter:none}
+.login-panel .wordmark{justify-content:center;font-size:24px;margin:0 auto 32px;letter-spacing:0}
+.login-screen .login-panel h2{display:none}
+.login-screen .login-subtitle{text-align:center;margin:-20px auto 28px}
+.login-panel input{height:48px;border-radius:8px;background:var(--surface)}
+.login-screen .login-panel .primary{background:#60e3b5;color:#08271c;box-shadow:none;border:none;height:46px}
+.login-screen .login-panel .primary:hover{background:#86efc9}
+.login-screen .login-panel .login-foot{border:none;margin-top:16px}
+.dashboard-page .throughput{margin-top:28px;border-top:1px solid var(--border);padding-top:22px}
+.servers .records .record:not(.labels):hover{background:var(--surface)}
+.servers .records .record{padding-inline:12px}
+.servers .record .text-link,.servers .merged .text-link{font-size:13px}
+.servers .record .icon-button{width:34px;height:36px}
+@media(min-width:801px) and (max-width:1080px){
+ .workspace-tabs{gap:10px;margin-left:auto}.workspace-tabs a{white-space:nowrap}.workspace-tabs a svg{display:none}
+ .mast-inner .demo-flag{display:none}
+}
+@media(max-width:800px){
+ .mast-inner .demo-flag{display:none}.mast-inner{gap:3px}
+ .signature{font-size:15px;gap:7px;margin-right:auto}.signature small{padding-left:7px}
+ .servers .records .record{padding-inline:0}
+}
+@media(max-width:370px){.signature{font-size:0;gap:0}.signature small{border:0}}

@@ -65,11 +65,13 @@ async function carrierLatency({ demo, target, nodeId = 'server' }) {
   }))
 }
 
-export function createPanel({ demo = false, username = 'admin', password = '', dataDir, script, origin = '', devOrigin = '', dist = resolve('dist'), execute, port = 40087, bindHost = '127.0.0.1', allowPublicHttp = false } = {}) {
-  if (demo) password = '12345'
+export function createPanel({ demo = false, username = 'admin', password = '', userPassword = '', dataDir, script, origin = '', devOrigin = '', dist = resolve('dist'), execute, port = 40087, bindHost = '127.0.0.1', allowPublicHttp = false } = {}) {
+  if (demo) { password = '12345.'; userPassword = '12345' }
+  if (userPassword && (typeof userPassword !== 'string' || userPassword.length < 5 || userPassword === password)) throw Error('用户密码至少 5 个字符，且必须与管理密码不同。')
   if (!demo && (typeof password !== 'string' || password.length < 5)) throw new Error('请设置至少 5 个字符的 PANEL_PASSWORD。')
   const salt = randomBytes(16)
   const passwordHash = scryptSync(password, salt, 64)
+  const userHash = userPassword ? scryptSync(userPassword, salt, 64) : null
   const sessions = new Map(), failures = new Map(), clients = new Map()
   const loopbackHosts = ['localhost', '127.0.0.1', '[::1]']
   const externalHost = !['localhost', '127.0.0.1', '::1'].includes(bindHost)
@@ -145,7 +147,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
   const sessionFor = request => {
     const cookie = request.headers.cookie?.match(/(?:^|;\s*)xray_console_session=([a-f0-9]{64})(?:;|$)/)?.[1]
     const expires = sessions.get(cookie)
-    if (expires && expires > Date.now()) return cookie
+    if (expires && expires.expires > Date.now()) return cookie
     sessions.delete(cookie)
     return null
   }
@@ -153,7 +155,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
     if (!current) return
     const payload = JSON.stringify({ ...current, jobs: jobs.items })
     for (const [client, token] of clients) {
-      if (!sessions.has(token) || sessions.get(token) <= Date.now()) { client.write('event: expired\ndata: {}\n\n'); client.end(); clients.delete(client); continue }
+      if (!sessions.has(token) || sessions.get(token).expires <= Date.now()) { client.write('event: expired\ndata: {}\n\n'); client.end(); clients.delete(client); continue }
       // Respect socket backpressure without closing healthy SSE clients.
       if (!client.writableNeedDrain) client.write(`data: ${payload}\n\n`)
     }
@@ -187,7 +189,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
   }
   const ready = collect()
   const interval = setInterval(() => {
-    for (const [key, value] of sessions) if (value < Date.now()) sessions.delete(key)
+    for (const [key, value] of sessions) if (value.expires < Date.now()) sessions.delete(key)
     for (const [key, value] of failures) if (value.until < Date.now()) failures.delete(key)
     collect().catch(e => console.error('状态采集失败:', e.message))
   }, 3000)
@@ -225,25 +227,28 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
         }
         const publicHttpOrigin = allowPublicHttp && externalHost && request.headers.origin?.startsWith('http://')
         if (request.method === 'POST' && !acceptedOrigins.has(request.headers.origin) && !publicHttpOrigin) return json(response, 403, { error: '请求来源不匹配。' })
-        if (path === '/api/session' && request.method === 'GET') return json(response, 200, { authenticated: Boolean(sessionFor(request)), demo })
+        if (path === '/api/session' && request.method === 'GET') return json(response, 200, { authenticated: Boolean(sessionFor(request)), role: sessions.get(sessionFor(request))?.role, demo })
         if (path === '/api/login' && request.method === 'POST') {
           const key = request.socket.remoteAddress
           const fail = failures.get(key), global = failures.get('*')
           if ((fail && fail.count >= 5 && fail.until > Date.now()) || (global && global.count >= 60 && global.until > Date.now())) return json(response, 429, { error: '登录尝试过多，请一分钟后再试。' })
           const data = await body(request)
           if (typeof data.username !== 'string' || data.username.length > 64 || typeof data.password !== 'string' || data.password.length > 1024) return json(response, 400, { error: '账号或密码格式错误。' })
-          const usernameOk = data.username.length === username.length && timingSafeEqual(Buffer.from(data.username), Buffer.from(username))
-          const passwordOk = timingSafeEqual(scryptSync(data.password, salt, 64), passwordHash)
-          if (!usernameOk || !passwordOk) {
+          const candidate = scryptSync(data.password, salt, 64)
+          const adminOk = timingSafeEqual(candidate, passwordHash)
+          const userOk = userHash && timingSafeEqual(candidate, userHash)
+          const role = adminOk ? 'admin' : userOk ? 'user' : null
+          if (data.username !== username || !role) {
             for (const id of [key, '*']) { const previous = failures.get(id); failures.set(id, { count: previous && previous.until > Date.now() ? previous.count + 1 : 1, until: Date.now() + 60000 }) }
             return json(response, 401, { error: '管理密码不正确。' })
           }
           failures.delete(key)
           if (sessions.size >= 20) sessions.delete(sessions.keys().next().value)
           const token = randomBytes(32).toString('hex')
-          sessions.set(token, Date.now() + 8 * 3600000)
+          sessions.delete(sessionFor(request))
+          sessions.set(token, { role, expires: Date.now() + 8 * 3600000 })
           response.setHeader('Set-Cookie', `xray_console_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${origin.startsWith('https:') ? '; Secure' : ''}`)
-          return json(response, 200, { ok: true })
+          return json(response, 200, { ok: true, role })
         }
         if (path.startsWith('/api/subscription/') && request.method === 'GET') {
           const content = fleet.feed(path)
@@ -254,7 +259,15 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
         const token = sessionFor(request)
         if (!token) return json(response, 401, { error: '请先登录管理台。' })
         if (path === '/api/servers') {
-          const result = request.method === 'GET' ? fleet.list() : await fleet.perform(await body(request))
+          const input = request.method === 'POST' ? await body(request) : null
+          const user = sessions.get(token).role === 'user'
+          const grant = ['issue','revoke'].includes(input?.op)
+          if (input && user !== grant) return json(response,403,{error:'当前角色无权执行此操作。'})
+          const result = input ? await fleet.perform(input) : fleet.list()
+          if (user) {
+            const {origin,issued,allowRestart,secret} = result
+            return json(response,200,{origin,issued,allowRestart,secret,servers:[],count:0})
+          }
           return json(response,200,result)
         }
         if (path === '/api/logout' && request.method === 'POST') { sessions.delete(token); response.setHeader('Set-Cookie', 'xray_console_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); broadcast(); return json(response, 200, { ok: true }) }

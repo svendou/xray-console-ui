@@ -3,20 +3,20 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Server } from 'lucide-vue-next'
 import { Search, Sun, Moon, Monitor, LayoutDashboard, Layers, Cable, ScrollText, Settings2, Rocket, ArrowUpRight, ChevronRight, LogOut, Menu, X, Radio, LoaderCircle, ShieldCheck, BookOpen, Eye, EyeOff } from 'lucide-vue-next'
-import { snapshot, initialize, authenticated, loading, connected, error, notice, activeJob, api, connect, disconnect, time, demoLogin } from './store'
+import { role, snapshot, initialize, authenticated, loading, connected, error, notice, activeJob, api, connect, disconnect, time, demoLogin } from './store'
 import type { Snapshot } from './types'
 import packageInfo from '../package.json'
 const route = useRoute()
 const appVersion = `v${packageInfo.version}`
 const menuOpen = ref(false), username = ref('admin'), password = ref(''), loginError = ref(''), signingIn = ref(false), reveal = ref(false), helpOpen = ref(false)
-watch(demoLogin, demo => { password.value = demo ? '12345' : '' })
-const nav = [
-  {path:'/',label:'总览',icon:LayoutDashboard},
-  {path:'/servers',label:'服务器',icon:Server},
+const nav = computed(() => [
+  ...(role.value==='admin' ? [{path:'/servers',label:'服务器',icon:Server}] : []),
+  {path:'/',label:role.value==='admin'?'本机':'概览',icon:LayoutDashboard},
+  ...(role.value==='user' ? [{path:'/servers',label:'授权',icon:ShieldCheck}] : []),
   {path:'/nodes',label:'节点',icon:Layers},
   {path:'/settings',label:'系统',icon:Settings2},
   {path:'/logs',label:'活动',icon:ScrollText},
-]
+])
 const nodeTabs = [
   {path:'/nodes',label:'节点列表',icon:Layers},
   {path:'/subscriptions',label:'订阅与导出',icon:Cable},
@@ -43,7 +43,7 @@ const search = ref<HTMLDialogElement>()
 const query = ref('')
 const results = computed(() => {
   const term = query.value.trim().toLowerCase()
-  const pages = [...nav,...nodeTabs].filter(item => item.label.includes(term) || item.path.includes(term))
+  const pages = [...nav.value,...nodeTabs].filter(item => item.label.includes(term) || item.path.includes(term))
   const jobs = (snapshot.value?.jobs || []).filter(j => (j.label+' '+j.action).toLowerCase().includes(term))
     .map(j => ({ label: j.label+' · '+new Date(j.startedAt).toLocaleString('zh-CN'), path: '/logs?job='+j.id, icon: ScrollText }))
   return [...pages,...jobs]
@@ -70,7 +70,10 @@ onUnmounted(() => {
 async function login() {
   signingIn.value = true; loginError.value = ''
   try {
-    await api('/login', { method: 'POST', body: JSON.stringify({ username: username.value, password: password.value }) })
+    const session = await api<{role:'admin'|'user'}>('/login', { method: 'POST', body: JSON.stringify({ username: username.value, password: password.value }) })
+    role.value=session.role
+    await router.replace(role.value==='admin'?'/servers':'/')
+    reveal.value=false
     password.value = ''; snapshot.value = await api<Snapshot>('/snapshot'); authenticated.value = true; connect()
   } catch (e) { loginError.value = (e as Error).message }
   finally { signingIn.value = false }
@@ -90,11 +93,11 @@ function focusContent() { document.getElementById('main-content')?.focus() }
 
       <div class="login-panel">
         <div class="wordmark"><img src="/favicon.svg" width="38" height="38" alt="">Xray Console</div>
-        <h2>登录管理台</h2><p class="login-subtitle">{{ demoLogin ? "本地演示" : "服务器管理员" }}</p>
-        <form @submit.prevent="login"><label for="username">管理账号</label><input id="username" v-model="username" autocomplete="username" required autofocus /><label for="password" class="login-password-label">管理密码</label><div class="password-input"><input id="password" v-model="password" :type="reveal ? 'text' : 'password'" autocomplete="current-password" required /><button type="button" class="icon-button" :aria-label="reveal ? '隐藏密码' : '显示密码'" @click="reveal = !reveal"><component :is="reveal ? EyeOff : Eye" :size="19" /></button></div>
+        <h2>登录</h2><p v-if="demoLogin" class="login-subtitle">本地演示</p>
+        <form @submit.prevent="login"><label for="username">账号</label><input id="username" v-model="username" autocomplete="username" required autofocus /><label for="password" class="login-password-label">密码</label><div class="password-input"><input id="password" v-model="password" :type="reveal ? 'text' : 'password'" autocomplete="current-password" required /><button type="button" class="icon-button" :aria-label="reveal ? '隐藏密码' : '显示密码'" @click="reveal = !reveal"><component :is="reveal ? EyeOff : Eye" :size="19" /></button></div>
           <p v-if="loginError || error" class="field-error" role="alert">{{ loginError || error }}</p>
-          <button class="button primary" :disabled="signingIn"><LoaderCircle v-if="signingIn" class="spin" :size="17" />{{ signingIn ? '正在登录…' : '进入管理台' }}<ChevronRight v-if="!signingIn" :size="18" /></button>
-        </form><span class="login-foot"><ShieldCheck :size="15" />仅供服务器所有者访问</span>
+          <button class="button primary" :disabled="signingIn"><LoaderCircle v-if="signingIn" class="spin" :size="17" />{{ signingIn ? '正在登录…' : '登录' }}<ChevronRight v-if="!signingIn" :size="18" /></button>
+        </form><span class="login-foot"><ShieldCheck :size="15" />{{ appVersion }}</span>
       </div>
     </div>
   </main>
@@ -102,7 +105,7 @@ function focusContent() { document.getElementById('main-content')?.focus() }
     <a class="skip-link" href="#main-content" @click.prevent="focusContent">跳到主要内容</a>
     <header class="mast">
       <div class="mast-inner">
-        <RouterLink class="signature" to="/"><img width="28" height="28" src="/favicon.svg" alt=""/>Xray Console</RouterLink>
+        <RouterLink class="signature" :to="role==='admin'?'/servers':'/'"><img width="28" height="28" src="/favicon.svg" alt=""/>Xray Console <small>{{role==='admin'?'管理面板':'用户面板'}}</small></RouterLink>
         <nav class="workspace-tabs" aria-label="主导航">
           <RouterLink v-for="item in nav" :key="item.path" :to="item.path" :class="{current: item.path==='/nodes'?inNodes:item.path===route.path}">
             <component :is="item.icon" :size="17" />{{ item.label }}
@@ -110,6 +113,7 @@ function focusContent() { document.getElementById('main-content')?.focus() }
         </nav>
         <span v-if="snapshot?.demo" class="demo-flag">演示</span>
         <button class="icon-button" aria-label="搜索" title="搜索页面和任务" @click="openSearch"><Search :size="18"/></button>
+        <button class="icon-button" title="退出登录" aria-label="退出登录" @click="logout"><LogOut :size="17"/></button>
         <button class="icon-button" aria-label="偏好设置" title="偏好设置" @click="preferences?.showModal()"><Settings2 :size="19"/></button>
       </div>
     </header>
