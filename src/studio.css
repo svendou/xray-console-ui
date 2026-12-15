@@ -51,7 +51,7 @@ body .button.secondary{background:var(--surface-2);border-color:var(--border)}
 .fleet h2,.code-view h2{margin-right:auto}
 .fleet h2 span{font-weight:400;color:var(--muted);font-size:14px}
 .fleet header{margin-bottom:10px}
-.matrix-row{display:grid;grid-template-columns:minmax(150px,1.35fr) 1fr repeat(3,1fr) 132px;align-items:center;gap:14px;min-height:54px;border-bottom:1px solid var(--border-subtle);padding-inline:8px}
+.matrix-row{display:grid;grid-template-columns:minmax(150px,1.35fr) 1fr repeat(3,minmax(0,1fr)) 132px;align-items:center;gap:14px;min-height:54px;border-bottom:1px solid var(--border-subtle);padding-inline:8px}
 .matrix-row:hover{background:var(--surface)}
 .matrix-row.column-labels{background:var(--surface-2);font-size:12px;color:var(--muted);min-height:34px}
 .column-labels span:last-child{text-align:right;padding-right:10px}

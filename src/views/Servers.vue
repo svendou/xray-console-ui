@@ -113,19 +113,19 @@ async function share(rotate=false){
       <button @click="filter='online'" :aria-pressed="filter==='online'"><Network :size="18"/>在线 <strong class="ok">{{ online }}</strong></button>
       <button @click="filter='attention'" :aria-pressed="filter==='attention'"><TriangleAlert :size="18"/>需关注 <strong :class="{warn:warnings.length}">{{ warnings.length }}</strong></button>
     </div>
-    <section class="bar merged">
+    <section class="bar merged glass-specular">
       <Link2 :size="18"/><h2>聚合订阅</h2><span>{{data.count}} 个节点</span>
       <button class="text-link" :disabled="!data.count" @click="share()"><Copy :size="16"/>复制链接</button>
       <button class="text-link" :disabled="!data.count" @click="confirm={title:'更换聚合链接？',message:'旧链接会立即失效，已导入的客户端需要重新订阅。',payload:{op:'rotate'}}"><RotateCw :size="15"/>更换链接</button>
     </section>
-    <div v-if="loading">正在读取…</div>
+    <div v-if="loading" class="server-loading" role="status" aria-label="正在读取服务器"></div>
     <p v-else-if="!data.servers.length" class="empty-state">暂无远程服务器</p>
     <p v-else-if="!visible.length" class="empty-state">当前筛选下没有服务器</p>
     <div v-else class="records">
       <div class="record labels"><span>名称 / 地址</span><span title="管理面板到用户面板的 HTTPS 请求耗时">状态 / 延迟</span><span>CPU / 内存</span><span>已用 / 额度</span><span>到期日</span><span>订阅</span><span>操作</span></div>
       <article v-for="s in visible" :key="s.id">
-        <div class="record">
-          <button class="host-name" :aria-expanded="remote===s.id" @click="remote=remote===s.id?'':s.id">{{s.name}}<small>{{s.host?s.host.slice(8):'通用订阅'}}</small></button>
+        <div class="record scroll-reveal">
+          <button class="host-name" :aria-expanded="remote===s.id" @click="remote=remote===s.id?'':s.id"><span class="machine-icon"><component :is="s.host?Server:Link2" :size="17"/></span>{{s.name}}<small>{{s.host?s.host.slice(8):'通用订阅'}}</small></button>
           <span :class="s.error?'bad':s.seen?'ok':''">{{s.busy?'同步中':!s.host?'仅订阅':s.error?'采集失败':s.seen?'在线':'待采集'}}<small>{{s.error?'上次 '+fmt(s.seen):s.sample?s.sample.latency+' ms':''}}</small></span>
           <span><small class="mobile-label">CPU / 内存</small>{{s.sample?.cpu==null?'—':s.sample.cpu+'%'}} / {{s.sample?s.sample.memory+'%':'—'}}</span>
           <span :class="{warn:fraction(s)>=90}"><small class="mobile-label">已用 / 额度</small>{{s.host?Number((s.used/1024**3).toFixed(2))+' GiB':'—'}} / {{s.quota?s.quota+' GiB':'—'}}<progress v-if="s.quota" max="100" :value="fraction(s)"/></span>
@@ -215,6 +215,7 @@ progress::-webkit-progress-value{background:var(--green)}
 small,progress{display:block}
 progress{width:100%;height:5px;accent-color:var(--green);margin-top:7px}
 .host-name{background:none;border:0;font-weight:600;text-align:left;padding:0;font-size:14px;color:var(--text)}
+.machine-icon{float:left;display:grid;place-items:center;width:34px;height:36px;margin:4px 10px 0 0;border-radius:10px;background:var(--surface-2);color:var(--text-secondary);border:1px solid var(--border)}
 .host-name:hover,.ok{color:var(--green)}
 .warn{color:var(--amber)}.bad{color:var(--red)}
 .actions5{gap:5px}

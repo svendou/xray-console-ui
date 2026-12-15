@@ -12,6 +12,7 @@ import Settings from './views/Settings.vue'
 import './style.css'
 import './console.css'
 import './studio.css'
+import './glass.css'
 
 const router = createRouter({
   history: createWebHashHistory(),

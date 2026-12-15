@@ -1,0 +1,108 @@
+/* Optical surfaces for the console. */
+:root {
+  --font-sans:"Noto Sans SC","Source Han Sans SC",sans-serif;
+  --sheet:#15191fc4;
+  --glaze:linear-gradient(132deg,#ffffff14,transparent 48%,#ffffff06);
+  --rim:inset 0 1px 0 #fff0d635,inset 0 -1px 1px #ffffff0c,0 10px 32px #0002;
+  --reflection:#fff9;
+  --fog:blur(28px) saturate(150%);
+}
+:root[data-theme="dark"] {
+  --bg:#050608; --muted:#afb9c2; --sea:#073438; --ice:#364459;
+  --tide:#287471; --deep:#0f161e; --border:#d8edf524;
+}
+:root[data-theme="light"] {
+  --bg:#dce3ec; --sheet:#f7fbff9c; --muted:#475364;
+  --glaze:linear-gradient(132deg,#ffffff75,#ffffff20 38%,transparent 62%);
+  --rim:inset 0 1px 0 #fffffff0,inset 0 -1px 1px #ffffff88,0 10px 32px #20334c10;
+  --sea:#a9dad4;--ice:#9fb9df;--tide:#6abbb4;--deep:#e4ebf4;
+  --green:#00674f; --amber:#984a04; --blue-light:#145993;
+}
+html {background:var(--bg);overflow-x:clip}
+body {background:transparent;position:relative;z-index:0;font-family:var(--font-sans);font-variant-numeric:tabular-nums}
+a {color:inherit;text-decoration:none}
+body .ambient-mesh.parallax {
+  z-index:-1;inset:-10vh -5vw;pointer-events:none;
+  background:linear-gradient(122deg,var(--sea),var(--deep) 33%,var(--bg) 58%,var(--ice) 124%);
+}
+.parallax.inside {opacity:.52}
+.parallax.inside::before {bottom:62%;opacity:.4}
+.parallax.inside::after {top:73%;opacity:.32}
+.mast,.mast .mast-inner,.login-screen .login-panel,.servers .merged.glass-specular,
+dialog.preferences,dialog.inspector,dialog.palette,dialog.confirm-dialog {
+  background:var(--glaze),var(--sheet);
+  border:1px solid var(--border);box-shadow:var(--rim);
+  -webkit-backdrop-filter:var(--fog);backdrop-filter:var(--fog);
+}
+.glass-specular {position:relative}
+.glass-specular::after {
+  content:"";position:absolute;top:0;left:0;right:0;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent calc(var(--glint,50%) - 96px),var(--reflection) var(--glint,50%),transparent calc(var(--glint,50%) + 96px));
+  opacity:0;transition:opacity .24s;
+}
+.glass-specular:hover::after {opacity:.85}
+.login-screen {place-items:center;min-height:100svh}
+.login-screen .login-shell {width:min(402px,100%);margin:0}
+.login-screen .login-panel {padding:36px 32px 20px;border-radius:26px}
+.login-panel input {background:color-mix(in srgb,var(--surface) 65%,transparent);border-radius:12px}
+.login-screen .login-panel .primary,.studio .button.primary {
+  background:linear-gradient(165deg,#93f4d6,#52d7ab);color:#06251d;
+  border:1px solid #85edca;box-shadow:inset 0 1px 0 #ffffff70,0 3px 9px #002c251c;border-radius:12px
+}
+.mast {top:0;padding:12px 0;background:none;border:none;backdrop-filter:none;box-shadow:none}
+.mast .mast-inner {height:62px;width:min(1180px,96%);padding:0 19px;border-radius:22px}
+.workspace-tabs {height:100%;gap:5px}
+.workspace-tabs a {height:38px;border-bottom:none;padding:0 14px;border-radius:12px}
+.workspace-tabs a.current {background:var(--surface-3);box-shadow:inset 0 1px 0 var(--border)}
+.workspace-tabs a.current svg {color:var(--green)}
+.workbench {min-height:calc(100dvh - 86px)}
+.studio .servers {padding-top:0}
+.servers .merged.glass-specular {border-radius:16px;min-height:58px;background:linear-gradient(110deg,#39dba72d,transparent 45%),var(--glaze),var(--sheet)}
+.servers .merged.glass-specular>svg,.servers .merged.glass-specular h2 {color:var(--green)}
+.servers .records .record {min-height:82px;font-size:14px}
+.servers .records .record.labels {min-height:52px;font-size:13px}
+.servers .records .record:not(.labels):hover {background:color-mix(in srgb,var(--sheet) 58%,transparent)}
+.servers .record .host-name {font-size:15px}
+.servers .record .host-name small {font-weight:400}
+.servers .record .ok::before {content:"";display:inline-block;width:6px;height:6px;margin:0 6px 2px 0;border-radius:50%;background:currentColor}
+.server-loading {min-height:298px;background:repeating-linear-gradient(transparent 0 81px,var(--border) 81px 82px)}
+.dashboard-page .throughput {padding:20px 0}
+.studio .access {background:var(--glaze),var(--sheet);box-shadow:var(--rim);border-radius:18px;padding:8px 24px}
+.studio .access .bar:last-child {border:none}
+@media (min-width:801px) and (max-width:1080px) {
+  .workspace-tabs a {padding:0 8px}
+}
+@media(max-width:800px){
+  .mast {padding:0;background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:1px solid var(--border)}
+  .mast .mast-inner {background:none;box-shadow:none;border:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0 8px;height:54px}
+  .workspace-tabs {height:auto;gap:0;background:color-mix(in srgb,var(--pane) 92%,transparent);backdrop-filter:blur(22px);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
+  .workspace-tabs a {height:auto;padding:2px 0}
+  .workspace-tabs a.current {background:none;color:var(--green);box-shadow:none}
+  .login-screen .login-panel {padding:28px 22px 16px}
+  .servers .records .record {font-size:13px}
+  .servers .machine-icon {display:none}
+  .servers .merged.glass-specular {min-height:48px}
+  .studio .access {padding:6px 14px}
+}
+@keyframes focus-in {from{opacity:.7;filter:blur(4px);transform:scale(.98)}}
+@keyframes drift {to{translate:0 -6vh;scale:1.06}}
+@keyframes retreat {to{translate:0 9vh}}
+@keyframes compact {to{border-radius:32px;transform:translateY(-5px) scale(.98)}}
+@keyframes lift {from{opacity:.68;transform:translateY(8px);filter:blur(2px)}}
+@keyframes uncover {from{clip-path:inset(0 0 24% round 28px);opacity:.65;transform:translateY(12px)}to{clip-path:inset(0 round 0)}}
+@media(prefers-reduced-motion:no-preference) {
+  .lens-intro {animation:focus-in .42s ease-out}
+  @supports (animation-timeline:scroll()) {
+    @media(min-width:801px) { .mast .mast-inner {animation:compact linear both;animation-timeline:scroll(root);animation-range:0px 135px} }
+    .scroll-reveal {animation:lift linear backwards;animation-timeline:view();animation-range:entry 0% entry 45%}
+    .mask-scene-b {animation:uncover linear backwards;animation-timeline:view();animation-range:entry 0% entry 45%}
+    @media(min-width:801px) {
+      .parallax.inside::before {animation:drift linear both;animation-timeline:scroll(root)}
+      .parallax.inside::after {animation:retreat linear both;animation-timeline:scroll(root)}
+    }
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  html {scroll-behavior:auto}
+  .glass-specular::after {display:none}
+}

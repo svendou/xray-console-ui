@@ -83,15 +83,22 @@ async function logout() {
 }
 onMounted(initialize)
 onUnmounted(disconnect)
+function reflect(event: PointerEvent) {
+  if (event.pointerType !== 'mouse' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const panel = (event.target as Element).closest<HTMLElement>('.glass-specular')
+  if (!panel) return
+  const box = panel.getBoundingClientRect()
+  panel.style.setProperty('--glint', (event.clientX - box.left) + 'px')
+}
 function focusContent() { document.getElementById('main-content')?.focus() }
 </script>
 <template>
-  <div v-if="!authenticated" class="ambient-mesh" aria-hidden="true"></div>
+  <div class="ambient-mesh parallax" :class="{inside:authenticated}" aria-hidden="true"></div>
   <div v-if="loading" class="boot-screen"><LoaderCircle class="spin" :size="28" /><p>正在连接管理台…</p></div>
   <main v-else-if="!authenticated" class="login-screen">
-    <div class="login-shell">
+    <div class="login-shell lens-intro" @pointermove="reflect">
 
-      <div class="login-panel">
+      <div class="login-panel glass-specular">
         <div class="wordmark"><img src="/favicon.svg" width="38" height="38" alt="">Xray Console</div>
         <h2>登录</h2><p v-if="demoLogin" class="login-subtitle">本地演示</p>
         <form @submit.prevent="login"><label for="username">账号</label><input id="username" v-model="username" autocomplete="username" required autofocus /><label for="password" class="login-password-label">密码</label><div class="password-input"><input id="password" v-model="password" :type="reveal ? 'text' : 'password'" autocomplete="current-password" required /><button type="button" class="icon-button" :aria-label="reveal ? '隐藏密码' : '显示密码'" @click="reveal = !reveal"><component :is="reveal ? EyeOff : Eye" :size="19" /></button></div>
@@ -101,10 +108,10 @@ function focusContent() { document.getElementById('main-content')?.focus() }
       </div>
     </div>
   </main>
-  <div v-else class="app-shell">
+  <div v-else class="app-shell" @pointermove="reflect">
     <a class="skip-link" href="#main-content" @click.prevent="focusContent">跳到主要内容</a>
     <header class="mast">
-      <div class="mast-inner">
+      <div class="mast-inner glass-specular">
         <RouterLink class="signature" :to="role==='admin'?'/servers':'/'"><img width="28" height="28" src="/favicon.svg" alt=""/>Xray Console <small>{{role==='admin'?'管理面板':'用户面板'}}</small></RouterLink>
         <nav class="workspace-tabs" aria-label="主导航">
           <RouterLink v-for="item in nav" :key="item.path" :to="item.path" :class="{current: item.path==='/nodes'?inNodes:item.path===route.path}">

@@ -33,7 +33,7 @@ async function testLatency() { if (testing.value) return; testing.value = true; 
     </header>
     <Fleet/>
     <template v-if="snapshot.installed">
-      <section class="throughput">
+      <section class="throughput mask-scene-b">
         <div class="counters">
           <div><small><Download :size="15"/>下行</small><b>{{ bytes(data!.traffic.downRate,1) }}/s</b></div>
           <div><small><Upload :size="15"/>上行</small><b>{{ bytes(data!.traffic.upRate,1) }}/s</b></div>
