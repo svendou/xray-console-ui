@@ -202,7 +202,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', u
     try { return JSON.parse(value) } catch { throw Object.assign(new Error('请求必须是 JSON。'), { status: 400 }) }
   }
   const server = http.createServer(handler)
-  const setup = !demo && !publicOrigin ? createHttps({
+  const setup = !demo && !publicOrigin && !allowPublicHttp ? createHttps({
     dir:dataDir,handler,
     activate(url) {
       publicOrigin = origin = fleet.origin = url
@@ -233,7 +233,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', u
       if (path.startsWith('/api/')) {
         if (!['GET', 'POST'].includes(request.method)) return json(response, 405, { error: '请求方法不支持。' })
         if (path === '/api/peer') {
-          if ((!demo && !publicOrigin) || !authorized(fleet.data.hash, request.headers.authorization)) return json(response,401,{error:'授权无效'})
+          if (!authorized(fleet.data.hash, request.headers.authorization)) return json(response,401,{error:'授权无效'})
           if (!current) return json(response,503,{error:'正在初始化'})
           if (request.method === 'GET') return json(response,200,exportPanel(current,nodeExports(demo).nodes,fleet.data.allowRestart))
           const { action } = await body(request)
@@ -242,10 +242,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', u
           jobs.start(action,{})
           return json(response,202,{accepted:true})
         }
-        if (!demo && !publicOrigin && path.startsWith('/api/subscription/')) {
-          return json(response,403,{error:'多机管理需要配置 HTTPS 的 PANEL_ORIGIN 并关闭公网明文访问。'})
-        }
-        const publicHttpOrigin = allowPublicHttp && externalHost && request.headers.origin?.startsWith('http://')
+        const publicHttpOrigin = allowPublicHttp && externalHost && request.headers.origin === 'http://' + request.headers.host
         if (request.method === 'POST' && !acceptedOrigins.has(request.headers.origin) && !publicHttpOrigin) return json(response, 403, { error: '请求来源不匹配。' })
         if (path === '/api/session' && request.method === 'GET') return json(response, 200, { authenticated: Boolean(sessionFor(request)), role: sessions.get(sessionFor(request))?.role, demo })
         if (path === '/api/login' && request.method === 'POST') {
@@ -278,20 +275,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', u
         }
         const token = sessionFor(request)
         if (!token) return json(response, 401, { error: '请先登录管理台。' })
-        if (path === '/api/https' && setup && !publicOrigin) {
-          if(request.method==='POST'){
-            if(request.headers.origin !== 'http://'+request.headers.host) return json(response,403,{error:'请从面板原地址操作。'})
-            const input=await body(request)
-            if(input?.agree!==true)return json(response,400,{error:'请确认同意证书服务条款。'})
-            setup.start(input.domain)
-          }
-          return json(response,200,setup.status())
-        }
         if (path === '/api/servers') {
-          if (!demo && !publicOrigin) {
-            if (request.method === 'GET') return json(response,200,{needsHttps:true,servers:[],count:0})
-            return json(response,403,{error:'请先配置 HTTPS 访问地址。'})
-          }
           const user = sessions.get(token).role === 'user'
           const input = request.method === 'POST' ? await body(request) : null
           const permitted = user ? ['issue','revoke'] : ['save','remove','refresh','rotate','link']

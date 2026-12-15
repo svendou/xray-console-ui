@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
@@ -66,18 +66,41 @@ test('external bindings reject loopback Host aliases', async () => {
 })
 test('public HTTP mode accepts the mapped host and origin', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'xray-public-http-'))
-  const panel = createPanel({ password: 'test-password-more-than-16', dataDir: directory, bindHost: '0.0.0.0', allowPublicHttp: true, execute: async () => 0 })
+  writeFileSync(join(directory,'panel-tls.json'),'{}')
+  const panel = createPanel({ password: 'test-password-more-than-16', userPassword:'local-owner', dataDir: directory, bindHost: '0.0.0.0', allowPublicHttp: true, execute: async () => 0 })
   panel.server.listen(0, '127.0.0.1')
   await once(panel.server, 'listening')
   const base = `http://127.0.0.1:${panel.server.address().port}`
-  const headers = { Host: '187.7.197.58:40087', Origin: 'http://187.7.197.58:40087', 'Content-Type': 'application/json' }
+  const headers = { Origin: base, 'Content-Type': 'application/json' }
+  const mappedLogin = Origin => new Promise((resolve,reject)=>{
+    const request = http.request(base+'/api/login',{method:'POST',headers:{...headers,Host:'203.0.113.10:40087',Origin}},res=>{
+      res.resume()
+      resolve(res.statusCode)
+    })
+    request.on('error',reject)
+    request.end(JSON.stringify({username:'admin', password:'test-password-more-than-16'}))
+  })
   try {
+    assert.equal(await mappedLogin('http://203.0.113.10:40087'),200)
+    assert.equal(await mappedLogin('http://other.example.org'),403)
     assert.equal((await fetch(`${base}/api/session`, { headers })).status, 200)
     const login = await fetch(`${base}/api/login`, { method: 'POST', headers, body: JSON.stringify({ username: 'admin', password: 'test-password-more-than-16' }) })
     assert.equal(login.status, 200)
     headers.Cookie = login.headers.get('set-cookie').split(';')[0]
-    assert.equal((await (await fetch(`${base}/api/servers`, { headers })).json()).needsHttps, true)
-    assert.equal((await fetch(`${base}/api/servers`, { method:'POST', headers, body:JSON.stringify({op:'link'}) })).status,403)
+    const post = (path,data) => fetch(base+'/api/'+path,{method:'POST',headers,body:JSON.stringify(data)})
+    const list = await fetch(base+'/api/servers',{headers})
+    assert.equal(list.status,200)
+    assert.deepEqual((await list.json()).servers,[])
+    const {path} = await (await post('servers',{op:'link'})).json()
+    assert.match(path,/^\/api\/subscription\/[a-f0-9]{64}$/)
+    assert.equal((await fetch(base+path,{headers})).status,404)
+    assert.equal((await fetch(base+'/api/servers')).status,401)
+    const local=await post('login',{username:'admin',password:'local-owner'})
+    headers.Cookie=local.headers.get('set-cookie').split(';')[0]
+    const {secret}=await (await post('servers',{op:'issue'})).json()
+    await panel.ready
+    assert.equal((await fetch(base+'/api/peer',{headers:{Authorization:'Bearer '+secret}})).status,200)
+    assert.equal((await fetch(base+'/api/peer')).status,401)
   } finally {
     panel.closeStreams(); panel.server.closeAllConnections(); await new Promise(resolve => panel.server.close(resolve))
     rmSync(directory, { recursive: true, force: true })

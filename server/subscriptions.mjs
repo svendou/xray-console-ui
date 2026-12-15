@@ -1,3 +1,4 @@
+import http from 'node:http'
 import https from 'node:https'
 import { lookup } from 'node:dns/promises'
 import { BlockList } from 'node:net'
@@ -11,8 +12,8 @@ for (const range of ['0.0.0.0/8','10.0.0.0/8','100.64.0.0/10','127.0.0.0/8','169
 export function sourceUrl(raw) {
   let url
   try { url = new URL(raw) } catch { throw Error('订阅地址无效') }
-  if (url.protocol !== 'https:' || url.username || url.password || url.hash || raw.length > 2048 ||
-      internal.check(url.hostname) || url.hostname.startsWith('[')) throw Error('请使用公网 HTTPS 通用订阅地址')
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash || raw.length > 2048 ||
+      internal.check(url.hostname) || url.hostname.startsWith('[')) throw Error('请使用公网 HTTP 或 HTTPS 地址')
   return url
 }
 
@@ -21,7 +22,8 @@ export async function requestText(raw, token, action) {
   const {address} = await lookup(url.hostname,{family:4})
   if (internal.check(address)) throw Error('需要公网地址')
   const text = await new Promise((resolve,reject) => {
-    const req = https.request(url,{method:action?'POST':'GET',headers:token?{Authorization:'Bearer '+token,'Content-Type':'application/json'}:{},agent:false,family:4,lookup:(_host,_opts,done)=>done(null,address,4),
+    const transport = url.protocol === 'http:' ? http : https
+    const req = transport.request(url,{method:action?'POST':'GET',headers:token?{Authorization:'Bearer '+token,'Content-Type':'application/json'}:{},agent:false,family:4,lookup:(_host,_opts,done)=>done(null,address,4),
       signal:AbortSignal.timeout(10000)}, res => {
       if (![200,202].includes(res.statusCode)) { res.destroy(); reject(Object.assign(Error('来源请求失败'),{status:res.statusCode})); return }
       let value = ''

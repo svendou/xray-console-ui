@@ -34,7 +34,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const config = parseEnv(readFileSync(process.argv[2], 'utf8'))
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
   const cert = resolve(root, config.PANEL_DATA_DIR || '.panel-data/live', 'panel-tls.json')
-  if ((!config.PANEL_ORIGIN?.startsWith('https://') || config.PANEL_ALLOW_INSECURE_HTTP === '1') && existsSync(cert)) {
+  if (!config.PANEL_ORIGIN?.startsWith('https://') && config.PANEL_ALLOW_INSECURE_HTTP !== '1' && existsSync(cert)) {
     config.PANEL_ORIGIN = 'https://' + JSON.parse(readFileSync(cert,'utf8')).domain
   }
   console.log(await panelUrl(config))

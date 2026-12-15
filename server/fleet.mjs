@@ -107,7 +107,7 @@ export class Fleet {
         row.error=''
       }catch(e){
         const denied=[401,403].includes(e.status)
-        row.error=denied?'授权失效，请更新接入密钥':'同步失败，请检查面板地址与 HTTPS'
+        row.error=denied?'授权失效，请更新接入密钥':'同步失败，请检查面板地址和端口'
         if(denied || Date.now()-Date.parse(row.synced)>900000)delete row.links
       }
     }

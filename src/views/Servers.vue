@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import HttpsSetup from '../components/HttpsSetup.vue'
 import { Plus, RefreshCw, Copy, Server, Pencil, Trash2, X, KeyRound, Network, RotateCw, Link2, Save, TriangleAlert } from 'lucide-vue-next'
 import { role, api, snapshot, toast, copy, duration } from '../store'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
@@ -12,7 +11,7 @@ interface Machine {
   sample?:{latency:number;allowRestart:boolean;cpu:number|null; memory:number; uptime:number; device:string; services:Record<string,string>}
   lastAction?:{service:string; action:string; at:string; ok:boolean}
 }
-interface Result {needsHttps?:boolean;issued?:string;origin?:string;secret?:string;allowRestart?:boolean;servers:Machine[];count:number}
+interface Result {issued?:string;origin?:string;secret?:string;allowRestart?:boolean;servers:Machine[];count:number}
 const data=ref<Result>({servers:[],count:0})
 const failure=ref(''), saving=ref(false), issue=ref(''), loading=ref(true)
 const editor=ref<HTMLDialogElement>()
@@ -64,9 +63,12 @@ async function change(payload:Record<string,unknown>){
     else failure.value=(e as Error).message
   }finally{saving.value=false}
 }
+function httpAddress(value:string){
+  return !value || value.includes('://') ? value : 'http://'+value
+}
 function save(){
   const f=form.value
-  change({...f,host:f.only?'':f.host,source:f.only?f.source:'',secret:f.only?'':f.secret,op:'save',usedGiB:f.usedGiB===''?undefined:f.usedGiB})
+  change({...f,host:f.only?'':httpAddress(f.host),source:f.only?httpAddress(f.source):'',secret:f.only?'':f.secret,op:'save',usedGiB:f.usedGiB===''?undefined:f.usedGiB})
 }
 async function act(){
   const input=confirm.value?.payload
@@ -84,8 +86,7 @@ async function share(rotate=false){
 <template>
   <div class="page servers">
     <p role="alert" class="field-error" v-if="failure">{{failure}} <button class="text-link" @click="read">重试</button></p>
-    <HttpsSetup v-if="data.needsHttps"/>
-    <section v-else-if="role==='user'" class="access">
+    <section v-if="role==='user'" class="access">
       <header class="bar"><h1><KeyRound :size="20"/>本机授权</h1><span :class="{ok:data.issued}">{{data.issued?'已授权':'未授权'}}</span></header>
       <div class="bar"><b>面板地址</b><span>{{panelUrl}}</span><button class="text-link" @click="copy(panelUrl)"><Copy :size="15"/>复制</button></div>
       <div class="bar"><b>当前权限</b>{{!data.issued?'仅本机管理':data.allowRestart?'读取指标与节点、重启服务':'只读指标与节点'}}</div>
@@ -121,10 +122,10 @@ async function share(rotate=false){
         <header class="bar"><h2>{{form.id?'编辑订阅':'添加订阅'}}</h2><button type="button" class="icon-button" aria-label="关闭" @click="editor?.close()"><X :size="18"/></button></header>
         <div v-if="!form.id" class="switch"><button type="button" :aria-pressed="form.only" @click="form.only=true">订阅地址</button><button type="button" :aria-pressed="!form.only" @click="form.only=false">用户面板</button></div>
         <template v-if="!form.only">
-          <label>面板地址<input v-model.trim="form.host" type="url" required placeholder="https://panel.example.org"/></label>
+          <label>面板地址<input v-model.trim="form.host" type="text" inputmode="url" required placeholder="http://203.0.113.10:40087"/></label>
           <label>接入密钥<input type="password" v-model.trim="form.secret" autocomplete="new-password" :required="!form.id" :placeholder="form.id?'留空保留原密钥':'xc_…'"/></label>
         </template>
-        <label v-else>通用订阅地址<input type="url" v-model.trim="form.source" :required="!form.id" :placeholder="form.id?'留空保留原地址':'https://…'" autocomplete="off"/></label>
+        <label v-else>通用订阅地址<input type="text" inputmode="url" v-model.trim="form.source" :required="!form.id" :placeholder="form.id?'留空保留原地址':'203.0.113.10:43518/…'" autocomplete="off"/></label>
         <label>名称<input v-model.trim="form.name" :required="form.only" maxlength="48" :placeholder="form.only?'例如 东京 B':'默认使用域名'"/></label>
 
         <p v-if="issue" role="alert" class="field-error">{{issue}}</p>

@@ -51,7 +51,7 @@ test('panel grants, revocation, subscription rotation and session separation',as
   }
   assert.equal((await post('jobs',{action:'restart'})).status,403)
   assert.equal((await post('servers',{op:'control'})).status,403)
-  const row=await run({op:'save',host:'https://b.example.org',secret:next.secret})
+  const row=await run({op:'save',host:'http://b.example.org:40087',secret:next.secret})
   assert.equal(JSON.stringify(row).includes(next.secret),false)
   assert.equal(row.count,1)
   assert.equal(row.servers[0].sample,undefined)
@@ -83,7 +83,8 @@ test('subscription formats, deduplication and address validation',()=>{
   const link='hy2://abc@a.example.org:443'
   const links=parseLinks(Buffer.from(link+'#a\n'+link+'#b').toString('base64'))
   assert.deepEqual(combine([{name:'B',links}]),[link+'#B%20%C2%B7%20a'])
-  for(const url of ['http://a.example.org','https://127.0.0.1','https://10.0.0.1'])assert.throws(()=>sourceUrl(url))
+  assert.equal(sourceUrl('http://203.0.113.10:40087').protocol,'http:')
+  for(const url of ['ftp://a.example.org','http://127.0.0.1','https://127.0.0.1','https://10.0.0.1'])assert.throws(()=>sourceUrl(url))
 })
 
 test('failed authorization clears cached nodes and changing host requires new key',async t=>{
