@@ -63,7 +63,7 @@ async function carrierLatency({ demo, target, nodeId = 'server' }) {
   }))
 }
 
-export function createPanel({ demo = false, username = 'admin', password = '', dataDir, script, origin = '', devOrigin = '', dist = resolve('dist'), execute, bindHost = '127.0.0.1', allowPublicHttp = false } = {}) {
+export function createPanel({ demo = false, username = 'admin', password = '', dataDir, script, origin = '', devOrigin = '', dist = resolve('dist'), execute, port = 40087, bindHost = '127.0.0.1', allowPublicHttp = false } = {}) {
   if (demo) password = '12345'
   if (!demo && (typeof password !== 'string' || password.length < 5)) throw new Error('请设置至少 5 个字符的 PANEL_PASSWORD。')
   const salt = randomBytes(16)
@@ -72,7 +72,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
   const loopbackHosts = ['localhost', '127.0.0.1', '[::1]']
   const externalHost = !['localhost', '127.0.0.1', '::1'].includes(bindHost)
   const allowedHosts = new Set(externalHost && origin ? [new URL(origin).hostname] : loopbackHosts)
-  const acceptedOrigins = new Set([...(externalHost ? [] : ['http://127.0.0.1:8787', 'http://localhost:8787']), ...[origin, devOrigin].filter(Boolean)])
+  const acceptedOrigins = new Set([...(externalHost ? [] : loopbackHosts.map(host => `http://${host}:${port}`)), ...[origin, devOrigin].filter(Boolean)])
   let current, kernelStatus, history = [], previousCpu = cpuTimes(), collecting = false
   let demoSettings = { ...defaults, server: '203.0.113.24' }
   let demoStates = { xray: 'running', cloudflare: 'running', hy2: 'running', subscription: 'running', mtproto: 'missing' }

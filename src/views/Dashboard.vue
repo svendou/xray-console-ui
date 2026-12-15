@@ -1,12 +1,23 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowUpRight, ArrowRight, Plus, RotateCw, Server, Cpu, MemoryStick, Clock3, Network, Activity, Check, Cable, Globe2, ShieldCheck, Layers, Terminal, RefreshCw, Pause, Download, Upload, Gauge, Timer, Zap } from 'lucide-vue-next'
+import { Ellipsis, ArrowUpRight, ArrowRight, Plus, RotateCw, Server, Cpu, MemoryStick, Clock3, Network, Activity, Check, Cable, Globe2, ShieldCheck, Layers, Terminal, RefreshCw, Pause, Download, Upload, Gauge, Timer, Zap } from 'lucide-vue-next'
 import { snapshot, healthy, activeJob, duration, run, time, bytes, serverLatency, measureServerLatency } from '../store'
 import StatusBadge from '../components/StatusBadge.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import NodeStatsList from '../components/NodeStatsList.vue'
-const router = useRouter()
+const samples = computed(() => data.value?.traffic.history || [])
+const maxRate = computed(() => Math.max(1, ...samples.value.flatMap(s => [s.up,s.down])) * 1.16)
+const cursor = ref<number>()
+function trace(field: 'up'|'down') {
+  const rows = samples.value
+  return rows.map((s,i) => (i ? 'L' : 'M') + i*720/Math.max(1,rows.length-1) + ' ' + (170-170*s[field]/maxRate.value)).join(' ')
+}
+function inspect(e: PointerEvent) {
+  const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  cursor.value = Math.round((e.clientX-box.left)/box.width*(samples.value.length-1))
+}
+const actions = ref<HTMLDetailsElement>()
 const confirm = ref(false), serverConfirm = ref(false), paused = ref(false), frozen = ref<typeof snapshot.value>(), testing = ref(false)
 const data = computed(() => paused.value ? frozen.value : snapshot.value)
 const trafficTotal = computed(() => snapshot.value?.traffic
@@ -26,19 +37,50 @@ onMounted(() => { if (!serverLatency.value) testLatency() })
 </script>
 <template>
   <div v-if="snapshot" class="page dashboard-page">
-    <div class="page-heading"><div><h1>运行总览<span class="heading-status" :class="healthy === enabled && enabled ? 'good' : 'warn'"><span class="status-dot" />{{ healthy === enabled && enabled ? '服务运行正常' : '服务需要关注' }}</span></h1><p>掌握你的连接状态，让每一次部署都清晰可见。</p></div><div class="heading-actions"><button class="button secondary" :disabled="!!activeJob || !snapshot.installed" @click="confirm = true"><RotateCw :size="16" />重启服务</button><button class="button danger-ghost" :disabled="!!activeJob || !snapshot.installed" @click="serverConfirm = true"><Server :size="16" />重启服务器</button><RouterLink class="button primary" to="/install"><Plus :size="18" />安装 / 更新</RouterLink></div></div>
-    <section class="server-strip" aria-label="服务器信息"><span class="server-emblem"><Server :size="25" /></span><div class="server-name"><strong>{{ snapshot.hostname }}</strong><span>{{ snapshot.platform }}</span></div><span class="server-separator" /><div class="server-address"><span>公网地址</span><strong class="mono">{{ snapshot.settings.server || '尚未配置' }}</strong></div><span class="server-separator" /><div class="server-type"><span>部署方式</span><strong>独立服务器 <span class="small-tag">{{ snapshot.demo ? 'DEMO' : 'LOCAL' }}</span></strong></div><RouterLink to="/settings" class="text-link server-details">服务器详情<ArrowUpRight :size="15" /></RouterLink></section>
-    <section class="metrics-row" aria-label="服务器资源读数">
-      <div class="metric"><div class="metric-label"><Network :size="17" />运行服务</div><div class="metric-number">{{ healthy }}<span>/ {{ enabled }}</span><span class="metric-note good-text"><Check :size="13" />{{ enabled && healthy === enabled ? '全部健康' : '查看服务' }}</span></div><p>已安装服务的本机运行状态</p></div>
-      <div class="metric"><div class="metric-label"><Cpu :size="17" />CPU 使用率</div><div class="metric-number">{{ snapshot.cpu }}<span>%</span><span class="metric-note">{{ snapshot.cores }} 核心</span></div><div class="meter"><span :style="{ width: snapshot.cpu + '%' }" /></div></div>
-      <div class="metric"><div class="metric-label"><MemoryStick :size="17" />内存使用率</div><div class="metric-number">{{ snapshot.memory }}<span>%</span><span class="metric-note">{{ (snapshot.totalMemory / 1024 ** 3).toFixed(1) }} GB 总量</span></div><div class="meter memory"><span :style="{ width: snapshot.memory + '%' }" /></div></div>
-      <div class="metric"><div class="metric-label"><Clock3 :size="17" />服务器运行时间</div><div class="metric-number uptime-number">{{ duration(snapshot.uptime) }}</div><p>自本次系统启动</p></div>
-    </section>
-    <section class="traffic-grid" aria-label="网络流量与测速">
-      <div class="panel traffic-card traffic-quota-card"><div class="traffic-card-head"><div class="metric-label"><Activity :size="17" />流量统计</div><span class="traffic-source"><span class="status-dot green" />{{ snapshot.demo ? '演示数据' : snapshot.traffic.interface }}</span></div><div class="traffic-total traffic-balance"><strong>{{ bytes(trafficTotal) }}</strong><small>/ {{ bytes(snapshot.traffic.quotaBytes) }}</small></div><div class="traffic-caption"><span>累计下行 <strong>{{ bytes(snapshot.traffic.totalRx) }}</strong></span><i /><span>累计上行 <strong>{{ bytes(snapshot.traffic.totalTx) }}</strong></span></div><div class="quota-row"><span>服务器额度 {{ bytes(snapshot.traffic.quotaBytes) }}</span><strong>{{ trafficUsed.toFixed(1) }}% 已使用</strong></div><div class="quota-track"><span :style="{ width: String(trafficUsed) + '%' }" /></div></div>
-      <div class="panel traffic-card"><div class="traffic-card-head"><div class="metric-label"><Zap :size="17" />实时网速</div><span class="traffic-source">每 3 秒更新</span></div><div class="traffic-total rate"><span><Download :size="15" />{{ bytes(snapshot.traffic.downRate) }}/s</span><span><Upload :size="15" />{{ bytes(snapshot.traffic.upRate) }}/s</span></div><div class="traffic-caption">峰值 ↓ {{ bytes(snapshot.traffic.peakDown) }}/s <i />峰值 ↑ {{ bytes(snapshot.traffic.peakUp) }}/s</div></div>
-      <div class="panel speed-card"><div class="traffic-card-head"><div class="metric-label"><Gauge :size="17" />服务器延迟</div><span class="traffic-source">{{ serverLatency ? time(serverLatency.measuredAt) : '尚未检测' }}</span></div><div v-if="serverLatency && serverLatency.average !== null" class="speed-result"><span><strong>{{ serverLatency.average }}</strong><small>ms 平均</small></span><span><strong>{{ serverLatency.min }}</strong><small>ms 最低</small></span><span><strong>{{ serverLatency.max }}</strong><small>ms 最高</small></span></div><div v-else class="speed-empty"><Timer :size="18" /><span>从当前网络访问面板服务器</span></div><button class="button small secondary speed-button" :disabled="testing" @click="testLatency"><RefreshCw :size="14" :class="{ spin: testing }" />{{ testing ? '检测中…' : '检测当前网络' }}</button></div>
-    </section>
+    <div class="page-heading"><div><h1>运行总览<RouterLink to="/services" class="heading-status" :class="healthy === enabled && enabled ? 'good' : 'warn'"><span class="status-dot" />{{ healthy === enabled && enabled ? '服务运行正常' : '服务需要关注' }}</RouterLink></h1><p>{{ snapshot.platform }} · {{ snapshot.settings.server || snapshot.publicAddress }} · 已运行 {{ duration(snapshot.uptime) }}</p></div><div class="heading-actions"><details class="actions" ref="actions" @keydown.esc="actions!.open=false" @focusout="!actions?.contains($event.relatedTarget as Node) && (actions!.open=false)">
+      <summary class="button secondary" title="重启选项" aria-label="重启选项"><Ellipsis :size="18"/></summary>
+      <div><button class="button secondary" :disabled="!!activeJob || !snapshot.installed" @click="actions!.open=false; confirm = true"><RotateCw :size="16" />重启服务</button><button class="button danger-ghost" :disabled="!!activeJob || !snapshot.installed" @click="actions!.open=false; serverConfirm = true"><Server :size="16" />重启服务器</button></div>
+    </details><RouterLink class="button primary" to="/install"><Plus :size="18" />安装 / 更新</RouterLink></div></div>
+    <div class="telemetry">
+      <section class="flow">
+        <div class="section-row"><h2>网络流量</h2><span>{{ snapshot.traffic.interface }} · {{ paused ? '已暂停' : '每 3 秒采样' }}</span>
+          <button class="icon-button" :title="paused ? '继续' : '暂停'" :aria-label="paused ? '继续' : '暂停'" @click="togglePause"><component :is="paused ? RefreshCw : Pause" :size="16"/></button>
+        </div>
+        <div class="rates">
+          <div><small><Download :size="14"/>下行</small><b>{{ bytes(data!.traffic.downRate,1) }}/s</b></div>
+          <div><small><Upload :size="14"/>上行</small><b>{{ bytes(data!.traffic.upRate,1) }}/s</b></div>
+        </div>
+        <div class="wave-chart" @pointermove="inspect" @pointerleave="cursor=undefined">
+          <svg viewBox="0 0 720 170" preserveAspectRatio="none" role="img" aria-label="网卡上下行速率曲线">
+            <defs><linearGradient v-for="f in ['down','up']" :key="f" :id="f" x2="0" y2="1"><stop :stop-color="f==='down'?'var(--green)':'var(--teal)'" stop-opacity=".27"/><stop offset="1" stop-opacity="0" :stop-color="f==='down'?'var(--green)':'var(--teal)'"/></linearGradient></defs>
+            <path v-for="i in 5" :key="i" :d="'M0 '+(i-1)*42.5+'h720'" stroke="var(--border)" stroke-dasharray="4 5"/>
+            <g v-for="field in (['down','up'] as const)" :key="field">
+              <path v-if="samples.length>1" :d="trace(field)+' L720 170 H0 Z'" :fill="'url(#'+field+')'"/>
+              <path :d="trace(field)" :stroke="field==='down'?'var(--green)':'var(--teal)'" fill="none" stroke-width="2.3" vector-effect="non-scaling-stroke"/>
+            </g>
+            <path v-if="cursor!=null && samples[cursor]" :d="'M'+cursor*720/Math.max(1,samples.length-1)+' 0v170'" stroke="var(--muted)"/>
+          </svg>
+          <output v-if="cursor!=null && samples[cursor]">{{ time(samples[cursor].time) }} ↓ {{ bytes(samples[cursor].down) }}/s ↑ {{ bytes(samples[cursor].up) }}/s</output>
+          <span v-else-if="samples.length<2">等待第二次采样</span>
+        </div>
+        <div class="time-axis"><span v-for="s in samples.filter((_,i,a)=>i===a.length-1 || i%Math.ceil(a.length/4)===0 && i<a.length-3)" :key="s.time">{{ time(s.time) }}</span></div>
+        <div class="peaks">峰值下行 {{ bytes(snapshot.traffic.peakDown) }}/s　 上行 {{ bytes(snapshot.traffic.peakUp) }}/s</div>
+      </section>
+      <section class="vitals">
+        <div class="section-row"><h2>主机状态</h2><RouterLink to="/settings" class="text-link">详情<ArrowUpRight :size="14"/></RouterLink></div>
+        <div class="gauge-row" v-for="m in (['cpu','memory'] as const)" :key="m">
+          <component :is="m==='cpu'?Cpu:MemoryStick" :size="17"/>
+          {{ m==='cpu' ? 'CPU · '+snapshot.cores+' 核' : '内存 · '+bytes(snapshot.totalMemory,1) }}
+          <strong>{{ snapshot[m] }}%</strong>
+          <div class="meter"><span :style="{width:snapshot[m]+'%'}"/></div>
+        </div>
+        <RouterLink class="vital-row" to="/services"><Layers :size="16"/>运行服务<strong>{{ healthy }} / {{ enabled }}</strong></RouterLink>
+        <button class="vital-row" title="重新检测当前网络到面板的延迟" @click="testLatency" :disabled="testing"><Gauge :size="16"/>面板延迟<strong>{{ testing?'检测中':serverLatency?.average!=null ? serverLatency.average+' ms':'重新检测' }}</strong><RefreshCw :size="14" :class="{spin:testing}"/></button>
+        <div class="vital-row"><Network :size="16"/>累计流量<strong>{{ bytes(trafficTotal,1) }}</strong></div>
+        <div class="quota-track"><span :style="{width:trafficUsed+'%'}"/></div>
+        <small>额度 {{ bytes(snapshot.traffic.quotaBytes) }} · 已用 {{ trafficUsed.toFixed(1) }}%</small>
+      </section>
+    </div>
     <NodeStatsList />
     <div class="overview-grid">
       <section class="panel resource-panel"><div class="panel-title"><div><h2>资源监测</h2><p>CPU 与内存趋势 · 每 3 秒更新</p></div><button class="button small secondary" :aria-pressed="paused" @click="togglePause"><component :is="paused ? RefreshCw : Pause" :size="13" />{{ paused ? '继续' : '暂停' }}</button></div>

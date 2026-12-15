@@ -70,7 +70,7 @@ test('public HTTP mode accepts the mapped host and origin', async () => {
   panel.server.listen(0, '127.0.0.1')
   await once(panel.server, 'listening')
   const base = `http://127.0.0.1:${panel.server.address().port}`
-  const headers = { Host: '187.7.197.58:58787', Origin: 'http://187.7.197.58:58787', 'Content-Type': 'application/json' }
+  const headers = { Host: '187.7.197.58:40087', Origin: 'http://187.7.197.58:40087', 'Content-Type': 'application/json' }
   try {
     assert.equal((await fetch(`${base}/api/session`, { headers })).status, 200)
     assert.equal((await fetch(`${base}/api/login`, { method: 'POST', headers, body: JSON.stringify({ username: 'admin', password: 'test-password-more-than-16' }) })).status, 200)
@@ -101,7 +101,7 @@ test('demo updates preserve existing install settings', async () => {
   panel.server.listen(0, '127.0.0.1')
   await once(panel.server, 'listening')
   const base = `http://127.0.0.1:${panel.server.address().port}`
-  const post = (path, body, cookie = '') => fetch(`${base}${path}`, { method: 'POST', headers: { Origin: 'http://127.0.0.1:8787', Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const post = (path, body, cookie = '') => fetch(`${base}${path}`, { method: 'POST', headers: { Origin: 'http://127.0.0.1:40087', Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   try {
     const login = await post('/api/login', { username: 'admin', password: '12345' })
     const cookie = login.headers.get('set-cookie').split(';')[0]
@@ -147,7 +147,7 @@ test('HTTP API enforces login, host and origin checks, emits SSE and revokes ses
   panel.server.listen(0, '127.0.0.1')
   await once(panel.server, 'listening')
   const base = `http://127.0.0.1:${panel.server.address().port}`
-  const post = (path, body, cookie = '', origin = 'http://127.0.0.1:8787') => fetch(`${base}${path}`, { method: 'POST', headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const post = (path, body, cookie = '', origin = 'http://127.0.0.1:40087') => fetch(`${base}${path}`, { method: 'POST', headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   try {
     assert.equal((await fetch(`${base}/api/snapshot`)).status, 401)
     for (const path of ['/api/nodes', '/api/logs', '/api/events', '/api/kernel-status', '/api/service-updates']) assert.equal((await fetch(`${base}${path}`)).status, 401)

@@ -54,9 +54,11 @@ export function connect() {
   stream.onerror = () => { connected.value = false; error.value = '实时连接已断开，正在重连。' }
   stream.addEventListener('expired', () => { authenticated.value = false; disconnect() })
 }
+export const demoLogin = ref(false)
 export async function initialize() {
   try {
-    const session = await api<{ authenticated: boolean }>('/session')
+    const session = await api<{ authenticated: boolean; demo: boolean }>('/session')
+    demoLogin.value = session.demo
     authenticated.value = session.authenticated
     if (session.authenticated) { snapshot.value = await api<Snapshot>('/snapshot'); connect() }
   } catch (e) { error.value = (e as Error).message }
@@ -83,15 +85,15 @@ export async function measureServerLatency(): Promise<ServerLatency | undefined>
   toast(result.average == null ? '服务器延迟检测失败。' : '服务器延迟检测完成。')
   return result
 }
-export async function measureCarrierLatency(nodeId = 'server'): Promise<CarrierLatency[]> {
+export async function measureCarrierLatency(nodeId = 'server', quiet = false): Promise<CarrierLatency[]> {
   try {
     const result = await api<{ results: CarrierLatency[] }>(`/carrier-latency?node=${encodeURIComponent(nodeId)}`)
     carrierLatencyByNode.value = { ...carrierLatencyByNode.value, [nodeId]: result.results }
     if (nodeId === 'server') carrierLatency.value = result.results
-    toast(result.results.some(item => item.state === 'healthy') ? '三网参考延迟检测完成。' : '暂无可用三网公共探针。')
+    if (!quiet) toast(result.results.some(r => r.state === 'healthy') ? '检测完成' : result.results.some(r => r.state === 'error') ? '检测失败，请稍后重试' : result.results.some(r => r.state === 'failed') ? '目标超时' : '暂无可用探针')
   } catch (e) {
-    delete carrierLatencyByNode.value[nodeId]
-    toast((e as Error).message)
+    carrierLatencyByNode.value[nodeId] = (['mobile','unicom','telecom'] as const).map((id,i) => ({id, label:['移动','联通','电信'][i], state:'error', latencyMs:null, measuredAt:null, source:'请求失败'}))
+    if (!quiet) toast((e as Error).message)
   }
   return carrierLatencyByNode.value[nodeId] || []
 }

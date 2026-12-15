@@ -1,42 +1,33 @@
 :root {
-  --font: 'Aptos', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', 'Segoe UI', sans-serif;
-  --font-display: 'Aptos Display', 'Aptos', 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
-  --mono: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
-  --bg: #0c111b;
-  --sidebar: #0e141f;
-  --surface: #121a27;
-  --surface-2: #161f2e;
-  --surface-3: #202b3c;
-  --surface-hover: #1b2637;
-  --input-bg: #0f1622;
-  --terminal-bg: #0b111c;
-  --border: #253043;
-  --border-subtle: #202b3c;
-  --border-control: #3b4c63;
-  --text: #eef2f9;
-  --text-secondary: #c0ccdd;
-  --muted: #93a1b7;
-  --blue: #3374e8;
-  --blue-hover: #2864d0;
-  --blue-light: #80adff;
-  --blue-text: #aac9ff;
-  --blue-dim: #1a2b48;
-  --blue-wash: #132139;
-  --blue-border: #2c456b;
-  --green: #6bd9ae;
-  --green-dim: #142e2a;
-  --teal: #54cbbd;
-  --teal-dim: #163031;
-  --amber: #f2c478;
-  --amber-dim: #332a1c;
-  --orange: #ecb27c;
-  --orange-dim: #33271e;
-  --purple: #b2a3ee;
-  --purple-dim: #28243b;
-  --red: #ff999d;
-  --red-dim: #341f2a;
-  --red-border: #683845;
-  --avatar-bg: #253a4b;
-  --avatar-text: #b2dce4;
-  --scrim: rgb(1 5 12 / 78%);
+  --font: "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  --font-display: var(--font);
+  --mono: ui-monospace, monospace;
+  --bg:#090b0e; --sidebar:#101316; --surface:#15191d; --surface-2:#1b2025; --surface-3:#252b30;
+  --surface-hover:#20272b; --input-bg:#0f1316; --terminal-bg:#0a0c10;
+  --border:#ffffff1a; --border-subtle:#ffffff10; --border-control:#ffffff35;
+  --text:#f2f6f6; --text-secondary:#c2cbce; --muted:#97a2a9;
+  --blue:#50e4b3; --blue-hover:#82f1ca; --blue-light:#58dfba; --blue-text:#8eefd2;
+  --green:#54e5ad; --teal:#78bafb; --amber:#f5c174; --orange:#ffae73; --purple:#c4aff4; --red:#ff9697;
+  --scrim:#03060abf; --ink:#09251c; --glass:rgba(21,26,29,.81);
+  --rim:#ffffff12; --shadow:#0003;
+}
+:root[data-theme="light"] {
+  color-scheme:light;
+  --bg:#e5ebee; --sidebar:#f0f5f7; --surface:#f9fbfc; --surface-2:#eaf0f4; --surface-3:#d9e2e8;
+  --surface-hover:#e0e9ee; --input-bg:#f4f8fa; --terminal-bg:#eef2f6;
+  --border:#112c4025; --border-subtle:#10284017; --border-control:#12304055;
+  --text:#102127; --text-secondary:#304850; --muted:#536670;
+  --blue:#08755b; --blue-hover:#065f48; --blue-light:#006f55; --blue-text:#085844;
+  --green:#007453; --teal:#175fbb; --amber:#875308; --orange:#963d0a; --purple:#664099; --red:#b02d39;
+  --ink:#f6fffa; --glass:rgba(248,252,254,.74); --rim:#fffd; --shadow:#2640520e;
+}
+:root {
+  --blue-dim:color-mix(in srgb,var(--blue) 12%,var(--surface));
+  --blue-wash:color-mix(in srgb,var(--blue) 6%,var(--surface));
+  --blue-border:color-mix(in srgb,var(--blue) 30%,transparent);
+  --green-dim:var(--blue-dim); --teal-dim:color-mix(in srgb,var(--teal) 12%,var(--surface));
+  --amber-dim:color-mix(in srgb,var(--amber) 12%,var(--surface)); --orange-dim:var(--amber-dim);
+  --purple-dim:color-mix(in srgb,var(--purple) 12%,var(--surface));
+  --red-dim:color-mix(in srgb,var(--red) 10%,var(--surface)); --red-border:color-mix(in srgb,var(--red) 34%,transparent);
+  --avatar-bg:var(--blue-dim); --avatar-text:var(--blue-text);
 }

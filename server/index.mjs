@@ -7,7 +7,7 @@ process.umask(0o077)
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const demo = process.argv.includes('--demo')
 const host = process.env.PANEL_HOST || '127.0.0.1'
-const port = Number(process.env.PANEL_PORT || 8787)
+const port = Number(process.env.PANEL_PORT || 40087)
 const allowPublicHttp = process.env.PANEL_ALLOW_INSECURE_HTTP === '1'
 const origin = process.env.PANEL_ORIGIN || ''
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PANEL_PORT 无效。')
@@ -20,7 +20,7 @@ const panel = createPanel({
   demo, username: process.env.PANEL_USERNAME || 'admin', password: process.env.PANEL_PASSWORD_FILE ? readFileSync(process.env.PANEL_PASSWORD_FILE, 'utf8').replace(/\r?\n$/, '') : process.env.PANEL_PASSWORD,
   dataDir: process.env.PANEL_DATA_DIR || resolve(root, '.panel-data', demo ? 'demo' : 'live'),
   script, origin, devOrigin: process.env.DEV_FRONTEND_ORIGIN, dist: resolve(root, 'dist'), allowPublicHttp,
-  bindHost: host,
+  bindHost: host, port,
 })
 await panel.ready
 panel.server.listen(port, host, () => console.log(`Xray Console UI ${demo ? '[演示模式]' : '[真实管理]'} http://${host}:${port}`))

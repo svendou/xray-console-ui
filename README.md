@@ -12,7 +12,7 @@
 bash <(curl -fsSL https://raw.githubusercontent.com/svendou/xray-console-ui/main/scripts/install.sh)
 ```
 
-安装器会自动识别并安装 Node.js 22.12+ 和基础工具，下载 GitHub Release 的最新预构建包，校验后解压并启动 systemd 或 OpenRC 服务。服务器不会执行 `npm ci` 或前端构建。安装器执行安装或更新后，面板登录密码为 `12345`。
+安装器会自动识别并安装 Node.js 22.12+ 和基础工具，下载 GitHub Release 的最新预构建包，校验后解压并启动 systemd 或 OpenRC 服务。服务器不会执行 `npm ci` 或前端构建。首次安装的默认密码为 `12345`，更新保留已有密码。
 
 服务器需要运行 Linux、允许 root 操作并能够访问软件包源和 GitHub。无法识别包管理器的发行版需要手动安装依赖后再运行安装器。
 
@@ -41,7 +41,7 @@ cd /opt/xray-console-ui
 sh scripts/setup-panel.sh
 ```
 
-脚本会检查 Linux 和 Node.js 版本，安装或更新后使用固定管理密码 `12345`，并安装 systemd 或 OpenRC 服务。密码由面板读取并同时保存到 `/etc/xray-console-ui/password` 和 `/root/xray-console-ui-password`，两个文件权限均为 600。默认监听 `0.0.0.0:8787`，可以让服务器面板把公网端口映射到内部 `8787`。
+脚本会检查 Linux 和 Node.js 版本，首次安装使用默认管理密码 `12345`，更新保留现有密码，并安装 systemd 或 OpenRC 服务。密码由面板读取并同时保存到 `/etc/xray-console-ui/password` 和 `/root/xray-console-ui-password`，两个文件权限均为 600。默认监听 `0.0.0.0:40087`，可以让服务器面板把公网端口映射到内部 `40087`。
 
 默认启用端口映射直连 HTTP。公网长期使用时请配置 HTTPS 反向代理，并关闭 `PANEL_ALLOW_INSECURE_HTTP`。
 
@@ -70,19 +70,19 @@ PANEL_PASSWORD_FILE=/etc/xray-console-ui/password sh scripts/start-panel.sh
 
 ### 端口映射访问
 
-服务器面板创建 TCP 端口映射，将公网端口指向服务器内部 `8787`。例如公网 `58787` 映射到内部 `8787`：
+服务器面板创建 TCP 端口映射，将公网端口指向服务器内部 `40087`。例如公网 `40087` 映射到内部 `40087`：
 
 ```text
-公网 TCP 58787 → 服务器 TCP 8787
+公网 TCP 40087 → 服务器 TCP 40087
 ```
 
-然后打开 `http://服务器公网 IP:58787`。使用安装面板服务时设置的管理密码登录。进入“安装与部署”，填写服务器公网地址、端口、Cloudflare 入口和 Hy2 选项，确认后由后台执行 `deploy-personal-vpn.sh`。
+然后打开 `http://服务器公网 IP:40087`。使用安装面板服务时设置的管理密码登录。进入“安装与部署”，填写服务器公网地址、端口、Cloudflare 入口和 Hy2 选项，确认后由后台执行 `deploy-personal-vpn.sh`。
 
 公网 IPv4 或域名填写代理服务器地址，不要填写面板访问地址。NAT 端口映射和服务器防火墙需要根据你的服务商配置。
 
 ### HTTPS 域名访问
 
-使用 Nginx 或 Caddy 终止 HTTPS，反向代理到 `127.0.0.1:8787`。编辑环境文件：
+使用 Nginx 或 Caddy 终止 HTTPS，反向代理到 `127.0.0.1:40087`。编辑环境文件：
 
 ```sh
 nano /etc/xray-console-ui/panel.env
@@ -103,7 +103,7 @@ Nginx 配置示例：
 
 ```nginx
 location / {
-    proxy_pass http://127.0.0.1:8787;
+    proxy_pass http://127.0.0.1:40087;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
@@ -148,14 +148,14 @@ npm run dev
 | `PANEL_PASSWORD` | 无 | 可代替密码文件；至少 5 个字符，不要提交到仓库 |
 | `PANEL_USERNAME` | `admin` | 管理账号；演示模式固定使用 `admin` |
 | `PANEL_HOST` | `0.0.0.0` | 监听地址；演示版只允许本机回环 |
-| `PANEL_PORT` | `8787` | 后台与生产静态页面端口 |
+| `PANEL_PORT` | `40087` | 后台与生产静态页面端口 |
 | `PANEL_ALLOW_INSECURE_HTTP` | `1` | 允许端口映射直连 HTTP；配置 HTTPS 后删除 |
-| `PANEL_ORIGIN` | 本机 8787 来源 | HTTPS 对外访问来源；同时放行对应 Host |
+| `PANEL_ORIGIN` | 本机 40087 来源 | HTTPS 对外访问来源；同时放行对应 Host |
 | `PANEL_DATA_DIR` | `.panel-data/live` | 私有任务历史目录；演示为 `.panel-data/demo` |
 | `PANEL_NET_INTERFACE` | 自动选择默认出口 | 指定统计网卡，例如 `eth0`；Linux `/proc/net/dev` 读取 |
 | `PANEL_TRAFFIC_QUOTA_BYTES` | `1099511627776` | 流量统计额度，默认 1 TiB（界面显示 1 TB） |
 
-真实开发环境：在 Linux root 环境配置密码后运行 `npm run dev:live`。开发代理固定使用 `127.0.0.1:5173 → 127.0.0.1:8787`。
+真实开发环境：在 Linux root 环境配置密码后运行 `npm run dev:live`。开发代理固定使用 `127.0.0.1:5173 → 127.0.0.1:40087`。
 
 ## 数据与运行约定
 

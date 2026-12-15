@@ -8,6 +8,7 @@ import Nodes from './views/Nodes.vue'
 import Logs from './views/Logs.vue'
 import Settings from './views/Settings.vue'
 import './style.css'
+import './console.css'
 
 const router = createRouter({
   history: createWebHashHistory(),

@@ -6,6 +6,11 @@ import { snapshot, api, time, toast } from '../store'
 import StatusBadge from '../components/StatusBadge.vue'
 const route = useRoute()
 const tab = ref(route.query.tab === 'service' ? 'service' : 'tasks'), selectedId = ref(typeof route.query.job === 'string' ? route.query.job : ''), serviceLines = ref<string[]>([]), search = ref(''), follow = ref(true), loading = ref(false), failed = ref('')
+watch(() => route.query, q => {
+  tab.value = q.tab === 'service' ? 'service' : 'tasks'
+  selectedId.value = typeof q.job === 'string' ? q.job : ''
+  search.value = ''
+})
 const terminal = ref<HTMLElement>()
 const selected = computed(() => selectedId.value ? snapshot.value?.jobs.find(j => j.id === selectedId.value) : snapshot.value?.jobs[0])
 const lines = computed(() => (tab.value === 'tasks' ? selected.value?.logs || [] : serviceLines.value).filter(line => line.toLowerCase().includes(search.value.toLowerCase())))
