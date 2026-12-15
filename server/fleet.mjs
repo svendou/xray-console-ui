@@ -167,4 +167,3 @@ export class Fleet {
     return this.list()
   }
 }
-

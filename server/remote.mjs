@@ -32,4 +32,3 @@ export async function queryPanel(row,action){
   return {sample:{rx,tx,cpu,memory,uptime,device,services:states,allowRestart:allowRestart===true,
     latency:Math.round(performance.now()-start)},links:links.length?parseLinks(links.join('\n')):[]}
 }
-

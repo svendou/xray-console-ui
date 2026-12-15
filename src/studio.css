@@ -145,4 +145,3 @@ dialog.inspector{position:fixed;margin:0 0 0 auto;padding:0;width:min(430px,100%
  .app-shell .active-task,.toast-message{bottom:calc(74px + env(safe-area-inset-bottom))}
 }
 @media(prefers-reduced-motion:reduce){.inspector[open]{animation:none}}
-
