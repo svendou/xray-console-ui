@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { resolve, dirname } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
 import { createPanel } from './panel.mjs'
+import { panelUrl } from './panel-url.mjs'
 
 process.umask(0o077)
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -23,7 +24,9 @@ const panel = createPanel({
   bindHost: host, port,
 })
 await panel.ready
-panel.server.listen(port, host, () => console.log(`Xray Console UI ${demo ? '[演示模式]' : '[真实管理]'} http://${host}:${port}`))
+panel.server.listen(port, host, async () => {
+  console.log(`Xray Console UI ${demo ? '[演示模式]' : '[真实管理]'}\n${await panelUrl({ PANEL_HOST: host, PANEL_PORT: port, PANEL_ORIGIN: origin })}`)
+})
 // Running tasks finish before a normal service restart; systemd also keeps the process group together.
 async function shutdown() {
   panel.closeStreams()

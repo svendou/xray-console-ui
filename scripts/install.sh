@@ -321,4 +321,3 @@ printf '%s\n' "$VERSION" > "$APP_DIR/.xray-console-ui-release"
 chmod 600 "$APP_DIR/.xray-console-ui-release"
 
 sh "$APP_DIR/scripts/setup-panel.sh"
-printf '%s\n' 'Xray Console UI 面板已安装并启动。' '默认端口为 40087，实际端口以 panel.env 为准。' '之后在面板中点击“安装 / 更新”部署代理。'

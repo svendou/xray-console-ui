@@ -76,5 +76,6 @@ UNIT
   rc-service xray-console-ui restart
   rc-service xray-console-ui status
 fi
-printf '%s\n' "面板服务已启动，端口 $(sed -n 's/^PANEL_PORT=//p' /etc/xray-console-ui/panel.env)。" '之后在网页点击“安装 / 更新”部署代理。完整说明见 README.md。'
+printf '%s\n' '面板服务已启动，访问地址：'
+"$NODE_BIN" "$APP_DIR/server/panel-url.mjs" /etc/xray-console-ui/panel.env
 printf '%s\n' "管理密码文件：$PASSWORD_EXPORT_FILE"
