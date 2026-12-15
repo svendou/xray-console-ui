@@ -17,15 +17,38 @@ A 在数据目录的 servers.json 中保存远端密钥和节点，文件权限�
 
 ### 一键安装
 
-在目标 Linux 服务器上以 root 执行下面的命令：
+在目标 Linux 服务器上以 root 任选一种方式打开面板管理菜单。首次部署选「安装面板」，已有面板选「更新面板」。[更新日志](CHANGELOG.md)
+
+#### GitHub 直连
+
+默认使用 GitHub 官方地址，不经过第三方加速节点。
 
 ```sh
 bash <(curl -fsSL https://raw.githubusercontent.com/svendou/xray-console-ui/main/scripts/install.sh)
 ```
 
+#### 国内加速
+
+从 [GitHub Proxy](https://github.akams.cn/) 提供的节点下载固定版本的安装器，校验通过后进入同一菜单。
+
+```bash
+(
+  set -e
+  installer=$(mktemp)
+  trap 'rm -f "$installer"' EXIT
+  curl -fsSL --max-time 30 'https://gh-proxy.com/https://raw.githubusercontent.com/svendou/xray-console-ui/6e6a148e73842ec95f37117663268e7f06d2f61a/scripts/install.sh' -o "$installer"
+  echo "581aaf606fe47b3088829ffddc2d7472e7b9a34f27e7235a0b99f09fe435710d  $installer" | sha256sum -c -
+  XRAY_CONSOLE_SOURCE=cn bash "$installer"
+)
+```
+
+国内模式先查询 GitHub 官方版本和摘要。查询失败时使用已校验的 v0.5.2，检测到本机版本更高时停止。面板包依次尝试 gh-proxy.com、ghproxy.net 和 GitHub 直连。缺少合适的 Node.js 时，支持的 Linux x64 和 ARM64 主机优先尝试 npmmirror。系统软件源和无图形化节点部署脚本保持原样。
+
+#### 安装说明
+
 安装器会自动识别并安装 Node.js 22.12+ 和基础工具，下载 GitHub Release 的最新预构建包，校验后解压并启动 systemd 或 OpenRC 服务。服务器不会执行 `npm ci` 或前端构建。首次安装分别生成管理密码和用户密码，保存在 `/etc/xray-console-ui/password` 和 `/etc/xray-console-ui/user-password`。升级时若仍使用旧版默认密码，该密码转为本机用户密码，管理密码在末尾增加英文句点。请立即分别更换，并使用 HTTPS。
 
-服务器需要运行 Linux、允许 root 操作并能够访问软件包源和 GitHub。无法识别包管理器的发行版需要手动安装依赖后再运行安装器。
+服务器需要运行 Linux、允许 root 操作并能访问所选下载源和系统软件包源。无法识别包管理器的发行版需要手动安装依赖后再运行安装器。
 
 不带参数运行安装命令会显示管理菜单。选择卸载面板会移除面板服务、面板文件和面板密码，代理节点组件与手工部署的服务不受影响。菜单包含安装、更新、停止、查看部署脚本、查看状态和卸载面板。已安装的面板请选择更新，安装选项会阻止重复部署。
 
