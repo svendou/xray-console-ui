@@ -5,6 +5,7 @@ import { join, resolve, extname, sep } from 'node:path'
 import os from 'node:os'
 import { Jobs } from './jobs.mjs'
 import { authorized, exportPanel } from './remote.mjs'
+import { createHttps } from './https-setup.mjs'
 import { Fleet } from './fleet.mjs'
 import { defaults, readSettings, detectPublicAddress, realServices, servicesFor, timeSyncStatus, checkServiceUpdates, cpuTimes, executeScript, executeBbrV3, executeBbrMenu, executeBbrSmart, nodeExports, serviceLogs, nodeStats, nodeDefinitions, kernelCongestion, setKernelCongestion, setKernelQdisc, restartManagedService, rebootServer } from './system.mjs'
 import { TrafficMonitor } from './traffic.mjs'
@@ -138,7 +139,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', u
     return scriptExecute(args, append)
   }
   const jobs = new Jobs(dataDir, actionExecute, broadcast)
-  const publicOrigin = !demo && origin.startsWith('https://') && !allowPublicHttp ? new URL(origin).origin : ''
+  let publicOrigin = !demo && origin.startsWith('https://') && !allowPublicHttp ? new URL(origin).origin : ''
   const fleet = new Fleet(dataDir, { demo, origin:publicOrigin })
   if (demo && !jobs.items.length) {
     jobs.items.push({ id: 'demo-initial', action: 'install', label: '首次安装节点（演示）', state: 'succeeded', startedAt: new Date(Date.now() - 600000).toISOString(), finishedAt: new Date(Date.now() - 540000).toISOString(), logs: ['[演示模式] 服务器环境检查通过。', '[vpn] Xray、Hy2、Cloudflare 隧道与订阅服务已启动。', '[vpn] 本机监听检查通过，客户端外网连接请实测。'], exitCode: 0 })
@@ -200,7 +201,26 @@ export function createPanel({ demo = false, username = 'admin', password = '', u
     for await (const chunk of request) { value += chunk; if (Buffer.byteLength(value) > 8192) throw Object.assign(new Error('请求体过大。'), { status: 413 }) }
     try { return JSON.parse(value) } catch { throw Object.assign(new Error('请求必须是 JSON。'), { status: 400 }) }
   }
-  const server = http.createServer(async (request, response) => {
+  const server = http.createServer(handler)
+  const setup = !demo && !publicOrigin ? createHttps({
+    dir:dataDir,handler,
+    activate(url) {
+      publicOrigin = origin = fleet.origin = url
+      allowPublicHttp = false
+      allowedHosts.clear()
+      allowedHosts.add(new URL(url).hostname)
+      acceptedOrigins.clear()
+      acceptedOrigins.add(url)
+      sessions.clear()
+      for(const client of clients.keys()) client.end()
+      clients.clear()
+    }
+  }) : null
+  async function handler(request,response) {
+    if(setup && publicOrigin && !request.socket.encrypted) {
+      response.writeHead(303,{Location:publicOrigin+'/', 'Cache-Control':'no-store'})
+      return response.end()
+    }
     response.setHeader('X-Content-Type-Options', 'nosniff')
     response.setHeader('Referrer-Policy', 'no-referrer')
     response.setHeader('X-Frame-Options', 'DENY')
@@ -258,6 +278,15 @@ export function createPanel({ demo = false, username = 'admin', password = '', u
         }
         const token = sessionFor(request)
         if (!token) return json(response, 401, { error: '请先登录管理台。' })
+        if (path === '/api/https' && setup && !publicOrigin) {
+          if(request.method==='POST'){
+            if(request.headers.origin !== 'http://'+request.headers.host) return json(response,403,{error:'请从面板原地址操作。'})
+            const input=await body(request)
+            if(input?.agree!==true)return json(response,400,{error:'请确认同意证书服务条款。'})
+            setup.start(input.domain)
+          }
+          return json(response,200,setup.status())
+        }
         if (path === '/api/servers') {
           if (!demo && !publicOrigin) {
             if (request.method === 'GET') return json(response,200,{needsHttps:true,servers:[],count:0})
@@ -335,7 +364,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', u
       if (!response.headersSent) json(response, error.status || (error.code ? 500 : 400), { error: error.code ? '服务器读取失败，请查看后台日志。' : error.message })
       else response.end()
     }
-  })
-  server.on('close', () => { clearInterval(interval); fleet.close(); for (const client of clients.keys()) client.end() })
-  return { server, jobs, ready, stopJobs: () => scriptExecute.stop?.(), closeStreams: () => { for (const client of clients.keys()) client.end() } }
+  }
+  server.on('close', () => { setup?.close(); clearInterval(interval); fleet.close(); for (const client of clients.keys()) client.end() })
+  return { server, jobs, ready: Promise.all([ready,setup?.restore()]), get origin(){return publicOrigin}, stopJobs: () => scriptExecute.stop?.(), closeStreams: () => { for (const client of clients.keys()) client.end() } }
 }

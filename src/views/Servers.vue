@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue'
+import HttpsSetup from '../components/HttpsSetup.vue'
 import { Plus, RefreshCw, Copy, Server, Pencil, Trash2, X, KeyRound, Network, RotateCw, Link2, Save, TriangleAlert } from 'lucide-vue-next'
 import { role, api, snapshot, toast, copy, duration } from '../store'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
@@ -83,14 +84,7 @@ async function share(rotate=false){
 <template>
   <div class="page servers">
     <p role="alert" class="field-error" v-if="failure">{{failure}} <button class="text-link" @click="read">重试</button></p>
-    <section v-if="data.needsHttps" class="setup">
-      <h1>{{role==='admin'?'订阅管理':'本机授权'}}</h1>
-      <h2>尚未启用 HTTPS</h2>
-      <p>请先为面板域名配置 HTTPS 反向代理，再更新 /etc/xray-console-ui/panel.env 并重启面板。</p>
-      <pre>PANEL_ORIGIN=https://panel.example.com
-PANEL_ALLOW_INSECURE_HTTP=0</pre>
-      <a class="text-link" href="https://github.com/svendou/xray-console-ui#面板-https" target="_blank" rel="noopener">配置示例</a>
-    </section>
+    <HttpsSetup v-if="data.needsHttps"/>
     <section v-else-if="role==='user'" class="access">
       <header class="bar"><h1><KeyRound :size="20"/>本机授权</h1><span :class="{ok:data.issued}">{{data.issued?'已授权':'未授权'}}</span></header>
       <div class="bar"><b>面板地址</b><span>{{panelUrl}}</span><button class="text-link" @click="copy(panelUrl)"><Copy :size="15"/>复制</button></div>

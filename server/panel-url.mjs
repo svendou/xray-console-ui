@@ -1,7 +1,8 @@
 import { networkInterfaces } from 'node:os'
 import { isIPv4, isIPv6 } from 'node:net'
 import { parseEnv } from 'node:util'
-import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 async function publicIPv4() {
@@ -31,5 +32,10 @@ export async function panelUrl({ PANEL_ORIGIN: origin, PANEL_HOST: host = '127.0
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const config = parseEnv(readFileSync(process.argv[2], 'utf8'))
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+  const cert = resolve(root, config.PANEL_DATA_DIR || '.panel-data/live', 'panel-tls.json')
+  if ((!config.PANEL_ORIGIN?.startsWith('https://') || config.PANEL_ALLOW_INSECURE_HTTP === '1') && existsSync(cert)) {
+    config.PANEL_ORIGIN = 'https://' + JSON.parse(readFileSync(cert,'utf8')).domain
+  }
   console.log(await panelUrl(config))
 }

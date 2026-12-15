@@ -26,7 +26,7 @@ const panel = createPanel({
 })
 await panel.ready
 panel.server.listen(port, host, async () => {
-  console.log(`Xray Console UI ${demo ? '[演示模式]' : '[真实管理]'}\n${await panelUrl({ PANEL_HOST: host, PANEL_PORT: port, PANEL_ORIGIN: origin })}`)
+  console.log(`Xray Console UI ${demo ? '[演示模式]' : '[真实管理]'}\n${await panelUrl({ PANEL_HOST: host, PANEL_PORT: port, PANEL_ORIGIN: panel.origin || origin })}`)
 })
 // Running tasks finish before a normal service restart; systemd also keeps the process group together.
 async function shutdown() {

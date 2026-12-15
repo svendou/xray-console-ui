@@ -1,6 +1,6 @@
 {
   "name": "xray-console-ui",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:live": "node scripts/dev.mjs --live",
-    "build": "vue-tsc -b && vite build",
+    "build": "vue-tsc -b && vite build && esbuild node_modules/acme-client/src/index.js --bundle --platform=node --format=cjs --outfile=server/acme.cjs",
     "start": "node server/index.mjs",
     "demo": "node server/index.mjs --demo",
     "test": "node --test server/*.test.mjs"
@@ -24,6 +24,7 @@
     "@types/node": "^22.18.0",
     "@types/qrcode": "^1.5.5",
     "@vitejs/plugin-vue": "^6.0.1",
+    "acme-client": "^5.4.0",
     "typescript": "~5.9.2",
     "vite": "^7.1.7",
     "vue-tsc": "^3.1.0"
