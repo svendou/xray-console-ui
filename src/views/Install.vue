@@ -43,6 +43,6 @@ async function deploy() {
       </form>
       <aside class="install-aside"><section class="panel deployment-plan"><h2>本次部署清单</h2><p>以下组件将由脚本统一管理。</p><div v-for="item in summary" :key="item.label" class="plan-row"><component :is="item.icon" :size="18" /><span><strong>{{ item.label }}</strong><small>{{ item.detail }}</small></span><Check :size="16" /></div><div class="plan-target"><span>目标服务器</span><strong class="mono">{{ form.server || '等待填写' }}</strong><span>配置保存位置</span><code>/etc/personal-vpn-stack</code></div></section><div class="install-tip"><Terminal :size="20" /><h3>每一步，都有迹可循。</h3><p>下载校验、配置生成、服务启动和就绪检查，全部记录在任务日志中。失败时可查看脚本的回滚结果。</p><RouterLink to="/logs" class="text-link">打开任务日志<ArrowRight :size="15" /></RouterLink></div></aside>
     </div>
-    <ConfirmDialog :open="confirm" title="确认安装 / 更新节点？" :message="`将在 ${form.server} 执行安装，可能下载依赖并重启代理服务。现有配置的保留与失败回滚由原部署脚本处理。${snapshot?.demo ? '当前为演示模式，不会实际安装。' : ''}`" confirm-label="确认部署" @close="confirm = false" @confirm="deploy" />
+    <ConfirmDialog :open="confirm" title="确认安装 / 更新节点？" :message="`将在面板主机 ${snapshot?.hostname} 执行安装，客户端连接地址为 ${form.server}。安装可能下载依赖并重启代理服务。现有配置的保留与失败回滚由原部署脚本处理。${snapshot?.demo ? '当前为演示模式，不会实际安装。' : ''}`" confirm-label="确认部署" @close="confirm = false" @confirm="deploy" />
   </div>
 </template>

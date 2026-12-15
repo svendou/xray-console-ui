@@ -21,7 +21,7 @@ async function globalpingCarrier(target, probe) {
       method: 'POST', headers: { 'content-type': 'application/json' }, signal: controller.signal,
       body: JSON.stringify({ target, type: 'ping', locations: [{ asn: probe.asn }] }),
     })
-    if (!response.ok) return null
+    if (!response.ok) return response.status === 422 ? 'unconfigured' : 'error'
     const created = await response.json()
     if (!created?.id) return null
     for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -38,7 +38,11 @@ async function globalpingCarrier(target, probe) {
           const responses = result.responses || result.measurements || []
           return [stats.avg, stats.min, ...timings, ...responses.map(response => response?.average ?? response?.avg ?? response?.latency ?? response?.rtt)]
         }).map(item => Number(item)).find(item => Number.isFinite(item) && item > 0)
-        return latency ? Math.round(latency) : null
+        if (latency) return Math.round(latency)
+        if (!measurements.length) return 'unconfigured'
+        return measurements.some(({result}) => result?.stats?.loss === 100 ||
+          (result?.stats?.total > 0 && result.stats.rcv === 0) ||
+          result?.status === 'timeout') ? 'failed' : 'error'
       }
     }
   } catch { return null } finally { clearTimeout(timeout) }
@@ -53,12 +57,14 @@ async function carrierLatency({ demo, target, nodeId = 'server' }) {
   if (!target) return carrierProbes.map(probe => ({ id: probe.id, label: probe.label, state: 'unconfigured', latencyMs: null, measuredAt: null, source: '未配置服务器地址' }))
   return Promise.all(carrierProbes.map(async probe => {
     const latency = await globalpingCarrier(target, probe)
-    return { id: probe.id, label: probe.label, state: latency == null ? 'unconfigured' : 'healthy', latencyMs: latency, measuredAt: latency == null ? null : new Date().toISOString(), source: latency == null ? '暂无可用公共探针' : 'Globalping ASN 参考探针' }
+    const state = typeof latency === 'number' ? 'healthy' : latency || 'error'
+    const source = { healthy: 'Globalping ASN 参考探针', unconfigured: '暂无探针', failed: '目标超时', error: '检测失败' }[state]
+    return { id: probe.id, label: probe.label, state, latencyMs: state === 'healthy' ? latency : null, measuredAt: new Date().toISOString(), source }
   }))
 }
 
 export function createPanel({ demo = false, username = 'admin', password = '', dataDir, script, origin = '', devOrigin = '', dist = resolve('dist'), execute, bindHost = '127.0.0.1', allowPublicHttp = false } = {}) {
-  if (demo) password ||= '000000'
+  if (demo) password = '12345'
   if (!demo && (typeof password !== 'string' || password.length < 5)) throw new Error('请设置至少 5 个字符的 PANEL_PASSWORD。')
   const salt = randomBytes(16)
   const passwordHash = scryptSync(password, salt, 64)
@@ -83,6 +89,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
       ? ['检查系统与依赖…', '检查端口与现有配置…', '下载并校验 Xray、cloudflared、Hysteria2…', '生成配置并保留现有账号密钥…', '启动核心与订阅服务…', '等待 Cloudflare 隧道就绪…', '监听检查通过，导出节点与订阅。']
       : ['检查已安装的配置…', '执行服务操作…', '更新服务状态…']
     for (const line of lines) { await new Promise(r => setTimeout(r, 650)); append(`[vpn] ${line}`) }
+    if (['xray-restart', 'hy2-restart', 'mtproto-restart'].includes(args[0])) demoStates[args[0].split('-')[0]] = 'running'
     if (args[0] === 'stop') for (const key of Object.keys(demoStates)) if (demoStates[key] === 'running') demoStates[key] = 'stopped'
     if (['start', 'restart', 'install'].includes(args[0])) for (const key of Object.keys(demoStates)) if (demoStates[key] !== 'missing' && (key !== 'hy2' || demoSettings.hy2_enabled)) demoStates[key] = 'running'
     if (args[0] === 'bbr-profile') demoCongestion = 'bbr'
@@ -91,7 +98,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
     if (args[0] === 'set-qdisc') demoQdisc = args[2]
     if (args[0] === 'set-entry') demoSettings.cf_entry = args[2]
     if (args[0] === 'install') {
-      const value = flag => args[args.indexOf(flag) + 1]
+      const value = flag => args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined
       demoSettings = { ...demoSettings, server: value('--server') ?? demoSettings.server, reality_port: Number(value('--reality-port') ?? demoSettings.reality_port), public_port: Number(value('--public-port') ?? demoSettings.public_port), hy2_port: Number(value('--hy2-port') ?? demoSettings.hy2_port), hy2_public_port: Number(value('--hy2-public-port') ?? demoSettings.hy2_public_port), subscription_port: Number(value('--subscription-port') ?? demoSettings.subscription_port), subscription_public_port: Number(value('--subscription-public-port') ?? demoSettings.subscription_public_port), cf_entry: value('--cf-entry') ?? demoSettings.cf_entry, tunnel_protocol: value('--tunnel-protocol') ?? demoSettings.tunnel_protocol, hy2_enabled: args.includes('--enable-hy2') || (!args.includes('--enable-hy2') && !args.includes('--disable-hy2') && demoSettings.hy2_enabled) }
       demoStates.hy2 = demoSettings.hy2_enabled ? 'running' : 'disabled'
     }
@@ -115,7 +122,7 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
       return executeBbrSmart(args[2], Number(args[4]), append)
     }
     if (args[0] === 'reboot-server') { if (demo) { append('[演示模式] 已模拟服务器重启。'); return 0 } return rebootServer(append) }
-    if (args[0] === 'xray-restart' || args[0] === 'hy2-restart') return restartManagedService(args[0].replace('-restart', ''), append)
+    if (args[0] === 'xray-restart' || args[0] === 'hy2-restart') return demo || execute ? scriptExecute(args, append) : restartManagedService(args[0].replace('-restart', ''), append)
     if (args[0] === 'set-congestion') {
       if (demo) { append(`[演示模式] 已模拟切换 TCP 拥塞控制：${args[2]}`); demoCongestion = args[2]; return 0 }
       return setKernelCongestion(args[2], append)
@@ -241,13 +248,11 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
           const requestUrl = new URL(request.url, 'http://localhost')
           const nodeId = requestUrl.searchParams.get('node') || 'server'
           if (!['server', ...nodeDefinitions().map(item => item.id)].includes(nodeId)) return json(response, 400, { error: '节点标识无效。' })
+          const endpoint = nodeId === 'server' ? current.settings.server : current.nodeStats.find(item => item.id === nodeId)?.endpoint
+          const target = !endpoint || endpoint.includes('未配置') ? '' : endpoint.replace(/:\d+$/, '')
           const cached = carrierCache.get(nodeId)
-          if (!cached || Date.now() - cached.at > 30000) {
-            const settings = current?.settings || demoSettings
-            const definition = nodeDefinitions().find(item => item.id === nodeId)
-            const endpoint = definition ? definition.endpoint(settings) : settings.server
-            const target = endpoint.includes('未配置') ? '' : endpoint.replace(/:\d+$/, '')
-            carrierCache.set(nodeId, { at: Date.now(), value: await carrierLatency({ demo, target, nodeId }) })
+          if (!cached || cached.target !== target || Date.now() - cached.at > 30000) {
+            carrierCache.set(nodeId, { target, at: Date.now(), value: await carrierLatency({ demo, target, nodeId }) })
           }
           return json(response, 200, { results: carrierCache.get(nodeId).value })
         }

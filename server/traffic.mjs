@@ -31,13 +31,14 @@ export class TrafficMonitor {
     mkdirSync(dataDir, { recursive: true, mode: 0o700 })
     chmodSync(dataDir, 0o700)
     try { this.state = JSON.parse(readFileSync(this.file, 'utf8')) } catch { this.state = {} }
+    this.lastInterface = this.state.lastInterface || ''
     this.lastAt = Number(this.state.lastAt) || 0
     this.last = { rx: Number(this.state.lastRx) || 0, tx: Number(this.state.lastTx) || 0 }
     this.demoStep = 0
   }
 
   persist() {
-    const value = { ...this.state, lastAt: this.lastAt, lastRx: this.last.rx, lastTx: this.last.tx }
+    const value = { ...this.state, lastInterface: this.lastInterface, lastAt: this.lastAt, lastRx: this.last.rx, lastTx: this.last.tx }
     writeFileSync(`${this.file}.tmp`, JSON.stringify(value), { mode: 0o600 })
     renameSync(`${this.file}.tmp`, this.file)
   }
@@ -51,10 +52,12 @@ export class TrafficMonitor {
     const route = existsSync('/proc/net/route') ? readFileSync('/proc/net/route', 'utf8') : ''
     const interfaceName = process.env.PANEL_NET_INTERFACE || chooseInterface(route, counters)
     const current = counters[interfaceName] || { rx: 0, tx: 0 }
-    return this.commit(now, interfaceName, current.rx, current.tx, 'host-interface')
+    return this.commit(now, counters[interfaceName] ? interfaceName : 'unknown', current.rx, current.tx, 'host-interface')
   }
 
   commit(now, interfaceName, rx, tx, source) {
+    if (interfaceName === 'unknown' || interfaceName !== this.lastInterface) this.lastAt = 0
+    this.lastInterface = interfaceName
     const interval = this.lastAt ? Math.max(0.25, (now - this.lastAt) / 1000) : 0
     const downRate = interval ? Math.max(0, (rx - this.last.rx) / interval) : 0
     const upRate = interval ? Math.max(0, (tx - this.last.tx) / interval) : 0

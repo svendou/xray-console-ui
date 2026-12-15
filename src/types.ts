@@ -41,6 +41,6 @@ export interface KernelInfo {
 }
 export type CarrierId = 'mobile' | 'unicom' | 'telecom'
 export interface CarrierLatency {
-  id: CarrierId; label: string; state: 'healthy' | 'failed' | 'unconfigured'; latencyMs: number | null;
+  id: CarrierId; label: string; state: 'healthy' | 'failed' | 'unconfigured' | 'error'; latencyMs: number | null;
   measuredAt: string | null; source: string
 }

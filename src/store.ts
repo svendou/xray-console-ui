@@ -89,7 +89,10 @@ export async function measureCarrierLatency(nodeId = 'server'): Promise<CarrierL
     carrierLatencyByNode.value = { ...carrierLatencyByNode.value, [nodeId]: result.results }
     if (nodeId === 'server') carrierLatency.value = result.results
     toast(result.results.some(item => item.state === 'healthy') ? '三网参考延迟检测完成。' : '暂无可用三网公共探针。')
-  } catch (e) { toast((e as Error).message) }
+  } catch (e) {
+    delete carrierLatencyByNode.value[nodeId]
+    toast((e as Error).message)
+  }
   return carrierLatencyByNode.value[nodeId] || []
 }
 export const stateLabel = (state: string) => ({ running: '运行中', stopped: '已停止', missing: '未安装', disabled: '未启用', unknown: '未知', succeeded: '已完成', failed: '失败', interrupted: '已中断' })[state] || state

@@ -101,7 +101,7 @@ function mtprotoVersion() {
 }
 export function servicesFor(settings, states, mt, demo = false) {
   return definitions.map(([id, name, description, , version]) => {
-    const service = { id, name, description, state: states[id] ?? 'missing', port: portFor(id, settings, mt), version: id === 'mtproto' ? (mt?.version || mtprotoVersion()) : (settings[version] || (id === 'subscription' ? 'Python 3' : '—')) }
+    const service = { id, name, description, state: states[id] ?? 'missing', port: portFor(id, settings, mt), version: id === 'mtproto' ? (mt?.version || (demo ? 'v2.3.0' : mtprotoVersion())) : (settings[version] || (id === 'subscription' ? 'Python 3' : '—')) }
     if (id === 'mtproto') service.protection = mtprotoProtection(mt, demo)
     return service
   })
@@ -343,7 +343,11 @@ async function executePinnedBbrScript(input, label, append) {
   if (input.startsWith('10\n')) {
     const marker = 'if run_speedtest_measurement; then'
     if (!source.includes(marker)) throw new Error('BBR V3 脚本缺少非交互测速入口。')
-    source = source.replace(marker, 'if [[ \"${BBRV3_PANEL_MODE:-0}\" == \"1\" ]]; then SPEEDTEST_UPLOAD=1000; SPEEDTEST_DOWNLOAD=1000; elif run_speedtest_measurement; then')
+    source = source.replace(marker, `if ! run_speedtest_measurement || ! is_positive_number "$SPEEDTEST_UPLOAD" || ! is_positive_number "$SPEEDTEST_DOWNLOAD"; then
+        echo "测速失败，已取消智能优化。" >&2
+        exit 1
+    fi
+    if is_positive_number "$SPEEDTEST_UPLOAD"; then`)
   }
   if (!source.includes('select_kernel_profile') || !source.includes('install_latest_version')) throw new Error('下载到的 BBR V3 脚本版本不受支持。')
   const directory = mkdtempSync(join(tmpdir(), 'xray-bbr-v3-'))
@@ -360,7 +364,7 @@ async function executePinnedBbrScript(input, label, append) {
       const appendOutput = line => { if (!filterMenuNoise(line)) append(line) }
       if (input === '1\n1\n') append('[bbr] 已选择 BBR V3 标准版，不会自动启用 FQ。')
       if (input === '1\n2\n') append('[bbr] 已选择 BBR V3 Max，不会自动启用 FQ。')
-      if (input.startsWith('10\n')) append('[bbr] 已选择 BBR V3 智能优化，测速与 RTT 参数由面板提供。')
+      if (input.startsWith('10\n')) append('[bbr] 已选择 BBR V3 智能优化，使用实测带宽和面板提供的 RTT。')
       child.stdin.end(input)
       for (const output of [child.stdout, child.stderr]) createInterface({ input: output }).on('line', appendOutput)
       child.on('error', error => { append(`[bbr] 无法启动安装脚本：${error.message}`); resolve(1) })

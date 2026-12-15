@@ -79,6 +79,22 @@ test('public HTTP mode accepts the mapped host and origin', async () => {
     rmSync(directory, { recursive: true, force: true })
   }
 })
+test('demo restarts route through the simulated executor', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'demo-restart-'))
+  const panel = createPanel({ demo: true, dataDir: dir })
+  try {
+    await panel.ready
+    for (const action of ['xray-restart', 'hy2-restart']) {
+      const logs = []
+      assert.equal(await panel.jobs.execute([action], line => logs.push(line)), 0)
+      assert.match(logs[0], /演示模式/)
+    }
+  } finally {
+    panel.server.emit('close')
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('demo updates preserve existing install settings', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'xray-demo-update-'))
   const panel = createPanel({ demo: true, dataDir: directory })
@@ -87,16 +103,18 @@ test('demo updates preserve existing install settings', async () => {
   const base = `http://127.0.0.1:${panel.server.address().port}`
   const post = (path, body, cookie = '') => fetch(`${base}${path}`, { method: 'POST', headers: { Origin: 'http://127.0.0.1:8787', Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   try {
-    const login = await post('/api/login', { username: 'admin', password: '000000' })
+    const login = await post('/api/login', { username: 'admin', password: '12345' })
     const cookie = login.headers.get('set-cookie').split(';')[0]
     const before = await (await fetch(`${base}/api/snapshot`, { headers: { Cookie: cookie } })).json()
     assert.equal((await post('/api/jobs', { action: 'update-xray', params: {} }, cookie)).status, 202)
     let after = before
-    for (let attempt = 0; attempt < 60; attempt += 1) {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
       await new Promise(resolve => setTimeout(resolve, 100))
       after = await (await fetch(`${base}/api/snapshot`, { headers: { Cookie: cookie } })).json()
-      if (after.jobs[0]?.state !== 'running') break
+      if (after.jobs[0]?.finishedAt && after.updatedAt > after.jobs[0].finishedAt) break
     }
+    assert.equal(after.jobs[0].state, 'succeeded')
+    assert.ok(after.updatedAt > after.jobs[0].finishedAt)
     assert.equal(after.settings.server, before.settings.server)
     assert.equal(after.settings.reality_port, before.settings.reality_port)
     assert.equal(after.settings.subscription_port, before.settings.subscription_port)

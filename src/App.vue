@@ -29,6 +29,7 @@ async function logout() {
 }
 onMounted(initialize)
 onUnmounted(disconnect)
+function focusContent() { document.getElementById('main-content')?.focus() }
 </script>
 <template>
   <div v-if="loading" class="boot-screen"><LoaderCircle class="spin" :size="28" /><p>正在连接管理台…</p></div>
@@ -45,7 +46,7 @@ onUnmounted(disconnect)
     </div>
   </main>
   <div v-else class="app-shell">
-    <a class="skip-link" href="#main-content">跳到主要内容</a>
+    <a class="skip-link" href="#main-content" @click.prevent="focusContent">跳到主要内容</a>
     <button v-if="menuOpen" class="sidebar-scrim" aria-label="关闭导航" @click="menuOpen = false" />
     <aside class="sidebar" :class="{ 'is-open': menuOpen }">
       <RouterLink to="/" class="brand" aria-label="Xray Console UI 首页" @click="menuOpen = false"><img src="/favicon.svg" alt="" /><span>xray<span class="brand-period">.</span></span></RouterLink>

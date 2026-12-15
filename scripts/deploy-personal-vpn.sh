@@ -52,6 +52,7 @@ SERVER_ADDR='' REALITY_PORT='' PUBLIC_PORT='' WS_PORT='' METRICS_PORT='' REALITY
 CF_ENTRY='' TUNNEL_PROTOCOL='' XRAY_VERSION='' CF_VERSION='' OUTPUT_DIR=''
 HY2_PORT='' HY2_PUBLIC_PORT='' SUB_PORT='' SUB_PUBLIC_PORT='' HY2_REQUESTED='' NODE_COUNTRY=''
 HY2_ENABLED=1
+HY2_REQUIRED=0
 HY2_VERSION=''
 MT_PORT='' MT_PUBLIC_PORT=''
 MT_TRANSACTION=0
@@ -435,7 +436,7 @@ parse_options() {
           --public-port) PUBLIC_PORT=$2 ;;
           --ws-port) WS_PORT=$2 ;; --metrics-port) METRICS_PORT=$2 ;;
           --reality-sni) REALITY_SNI=$2 ;; --cf-entry) CF_ENTRY=$2 ;;
-          --tunnel-protocol) TUNNEL_PROTOCOL=$2 ;; --xray-version) XRAY_VERSION=$2 ;; --hy2-version) HY2_VERSION=$2 ;;
+          --tunnel-protocol) TUNNEL_PROTOCOL=$2 ;; --xray-version) XRAY_VERSION=$2 ;; --hy2-version) HY2_VERSION=$2; HY2_REQUIRED=1 ;;
           --cloudflared-version) CF_VERSION=$2 ;; --output) OUTPUT_DIR=$2 ;;
           --hy2-port) HY2_PORT=$2 ;; --hy2-public-port) HY2_PUBLIC_PORT=$2 ;;
           --subscription-port) SUB_PORT=$2 ;; --subscription-public-port) SUB_PUBLIC_PORT=$2 ;;
@@ -982,6 +983,7 @@ attempt_hy2() {
     return 0
   fi
   cat "$WORK_DIR/optional-hy2-$step.log" >&2
+  if ((HY2_REQUIRED)); then die "Hy2 $step 失败，终止更新并保留原配置。"; fi
   saved_log=$(mktemp /var/tmp/personal-vpn-stack-hy2-failure.XXXXXXXX.log) || saved_log=
   if [[ -n $saved_log ]]; then
     chmod 0600 "$saved_log" && cp "$WORK_DIR/optional-hy2-$step.log" "$saved_log" || true
@@ -1029,10 +1031,18 @@ check_ports() {
     old_port=
     [[ ! -r "$ETC_DIR/settings.json" ]] || old_port=$(setting hy2_port '')
     if [[ $HY2_PORT != "$old_port" ]] || ! { svc is-active "$HY2_UNIT" || { [[ $(setting core xray) == sing-box ]] && svc is-active "$VPN_UNIT"; }; }; then
+      (( ! HY2_REQUIRED )) || die "UDP $HY2_PORT 已被占用，取消 Hy2 更新。"
       HY2_ENABLED=0
       say "WARNING: UDP $HY2_PORT 已被其他服务占用，跳过 Hy2，保留其他节点。"
     fi
   fi
+}
+
+backup_file() {
+  local file=$1 root=$2
+  [[ -e $file ]] || return 0
+  mkdir -p -- "$root${file%/*}" || die "Cannot create backup directory for $file"
+  cp -a -- "$file" "$root$file" || die "Cannot back up $file"
 }
 
 backup_managed_files() {
@@ -1048,7 +1058,7 @@ backup_managed_files() {
   mkdir -p "$WORK_DIR/backup"
   for file in "${MANAGED_FILES[@]}"; do
     [[ ! -L $file ]] || die "Managed file must not be a symlink: $file"
-    [[ ! -e $file ]] || cp -a --parents "$file" "$WORK_DIR/backup"
+    backup_file "$file" "$WORK_DIR/backup"
   done
   for unit in "$VPN_UNIT" "$CF_UNIT" "$HY2_UNIT" "$SUB_UNIT"; do
     if service_enabled "$unit"; then PREVIOUS_ENABLED_UNITS+=("$unit"); fi
@@ -1818,6 +1828,8 @@ install_stack() {
   fi
   load_settings
   if ((INTERACTIVE_INSTALL)); then interactive_settings; fi
+  if ((HY2_REQUESTED && HY2_ENABLED)) && [[ -f "$ETC_DIR/settings.json" ]]; then HY2_REQUIRED=1; fi
+  if ((HY2_REQUIRED && ! HY2_REQUESTED)); then die 'Hy2 已禁用，无法单独更新。'; fi
   HY2_ENABLED=$HY2_REQUESTED
   detect_node_country
   validate_settings
@@ -2470,7 +2482,7 @@ install_mtproto() {
   fi
   render_mtproto_config "$candidate" "$WORK_DIR/mtproto.toml"
   mkdir "$WORK_DIR/mt-backup"
-  for file in "${MT_FILES[@]}"; do [[ ! -e $file ]] || cp -a --parents "$file" "$WORK_DIR/mt-backup"; done
+  for file in "${MT_FILES[@]}"; do backup_file "$file" "$WORK_DIR/mt-backup"; done
   if svc is-active "$MT_UNIT"; then MT_WAS_ACTIVE=1; fi
   if service_enabled "$MT_UNIT"; then MT_WAS_ENABLED=1; fi
   if svc is-active "$MT_HEALTH_UNIT"; then MT_HEALTH_WAS_ACTIVE=1; fi

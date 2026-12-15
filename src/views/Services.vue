@@ -29,7 +29,7 @@ function request(action: string, version = '') {
     'xray-restart': { action, title: '单独重启 Xray？', message: '仅重启 Xray Core，其他服务不会重启。' },
     'hy2-restart': { action, title: '单独重启 Hysteria2？', message: '仅重启 Hysteria2，其他服务不会重启。' },
     'update-xray': { action, title: `更新 Xray${version ? ` 到 ${version}` : ''}？`, message: '将使用原脚本的 latest 版本更新 Xray，并保留现有账号、端口和节点配置。' },
-    'update-hy2': { action, title: `更新 Hysteria2${version ? ` 到 ${version}` : ''}？`, message: '将使用原脚本的 latest 版本更新 Hysteria2，并保留现有配置。' },
+    'update-hy2': { action, title: `更新 Hysteria2${version ? ` 到 ${version}` : ''}？`, message: '将更新 Hysteria2 并重启 Xray 和订阅服务，现有连接可能短暂中断。更新失败时将尝试恢复原配置。' },
     'update-cloudflare': { action, title: `更新 Cloudflared${version ? ` 到 ${version}` : ''}？`, message: '将使用原脚本的 latest 版本更新 Cloudflared，并保留现有隧道配置。' },
     export: { action, title: '更新订阅？', message: '将重新读取当前隧道和节点配置，生成最新的订阅文件与节点链接。' },
   } as Record<string, { action: string; title: string; message: string; danger?: boolean }>)[action]
