@@ -38,7 +38,7 @@ function download() {
 }
 </script>
 <template>
-  <div class="page simple-page logs-view"><div class="page-heading"><div><h1>任务与日志</h1></div><button class="button secondary" @click="download"><Download :size="16" />导出当前日志</button></div>
+  <div class="page simple-page logs-view"><div class="page-heading"><div><h1>活动</h1></div><button class="button secondary" @click="download"><Download :size="16" />导出当前日志</button></div>
     <div class="log-tabs"><button :class="{ selected: tab === 'tasks' }" :aria-pressed="tab === 'tasks'" @click="tab = 'tasks'"><Terminal :size="17" />部署任务<span class="count-label">{{ snapshot?.jobs.length }}</span></button><button :class="{ selected: tab === 'service' }" :aria-pressed="tab === 'service'" @click="tab = 'service'"><ScrollText :size="17" />服务日志</button></div>
     <p v-if="tab === 'tasks' && selectedId && !selected" role="status">该任务已不在最近 30 条记录中，请选择其他任务。</p>
     <select v-if="tab==='tasks' && snapshot?.jobs.length" class="job-picker" aria-label="选择任务" :value="selected?.id" @change="choose(($event.target as HTMLSelectElement).value)">

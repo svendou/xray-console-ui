@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRoute } from 'vue-router'
 import { reactive, ref, computed, watch } from 'vue'
 import { Server, Globe2, RefreshCw, ArrowRight, ChevronDown, Rocket, Download, RotateCw } from 'lucide-vue-next'
 import { snapshot, activeJob, run, api, toast } from '../store'
@@ -9,7 +10,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue'
 const s = snapshot.value!.settings
 const form = reactive({ server: s.server || snapshot.value?.publicAddress || '', realityPort: s.reality_port, publicPort: s.public_port, hy2Port: s.hy2_port, hy2PublicPort: s.hy2_public_port, subscriptionPort: s.subscription_port, subscriptionPublicPort: s.subscription_public_port, outputDir: s.output_dir || '', cfEntry: s.cf_entry, tunnelProtocol: s.tunnel_protocol, hy2: s.hy2_enabled })
 const cf = computed(() => snapshot.value?.services.find(item => item.id === 'cloudflare'))
-const advanced = ref(false)
+const advanced = ref(useRoute().query.ports === '1')
 const sending = ref(false)
 type ComponentId = 'xray' | 'hy2' | 'cloudflare'
 const checking = reactive<Partial<Record<ComponentId,boolean>>>({})
@@ -103,7 +104,7 @@ async function submit() {
       <div class="section-row"><strong>{{ task.label }}</strong><StatusBadge :state="task.state"/></div>
       <pre>{{ task.logs.slice(-4).join('\n') }}</pre>
       <RouterLink :to="{path:'/logs',query:{job:task.id}}" class="text-link">完整日志<ArrowRight :size="14"/></RouterLink>
-      <RouterLink v-if="task.state==='succeeded'" class="text-link" to="/nodes">查看节点与订阅<ArrowRight :size="14"/></RouterLink>
+      <RouterLink v-if="task.state==='succeeded'" class="text-link" to="/subscriptions">查看节点与订阅<ArrowRight :size="14"/></RouterLink>
     </section>
     <div class="deploy-layout">
       <form class="quick-deploy" @submit.prevent="review('install')" @invalid.capture="advanced=true">
@@ -139,7 +140,7 @@ async function submit() {
           <div class="deploy-row"><strong>cloudflared<small>{{ cf?.version }}</small></strong>
             <button class="button secondary" :disabled="busy||checking.cloudflare" @click="checkVersion('cloudflare')"><component :is="versions.cloudflare?.available?Download:RefreshCw" :size="15" :class="{spin:checking.cloudflare}"/>{{ updateLabel('cloudflare') }}</button>
           </div>
-          <RouterLink to="/nodes" class="text-link">节点与订阅<ArrowRight :size="15"/></RouterLink>
+          <RouterLink to="/subscriptions" class="text-link">订阅与导出<ArrowRight :size="15"/></RouterLink>
         </template>
       </section>
     </div>

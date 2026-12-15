@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve, extname, sep } from 'node:path'
 import os from 'node:os'
 import { Jobs } from './jobs.mjs'
+import { authorized, exportPanel } from './remote.mjs'
+import { Fleet } from './fleet.mjs'
 import { defaults, readSettings, detectPublicAddress, realServices, servicesFor, timeSyncStatus, checkServiceUpdates, cpuTimes, executeScript, executeBbrV3, executeBbrMenu, executeBbrSmart, nodeExports, serviceLogs, nodeStats, nodeDefinitions, kernelCongestion, setKernelCongestion, setKernelQdisc, restartManagedService, rebootServer } from './system.mjs'
 import { TrafficMonitor } from './traffic.mjs'
 
@@ -134,6 +136,8 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
     return scriptExecute(args, append)
   }
   const jobs = new Jobs(dataDir, actionExecute, broadcast)
+  const publicOrigin = !demo && origin.startsWith('https://') && !allowPublicHttp ? new URL(origin).origin : ''
+  const fleet = new Fleet(dataDir, { demo, origin:publicOrigin })
   if (demo && !jobs.items.length) {
     jobs.items.push({ id: 'demo-initial', action: 'install', label: '首次安装节点（演示）', state: 'succeeded', startedAt: new Date(Date.now() - 600000).toISOString(), finishedAt: new Date(Date.now() - 540000).toISOString(), logs: ['[演示模式] 服务器环境检查通过。', '[vpn] Xray、Hy2、Cloudflare 隧道与订阅服务已启动。', '[vpn] 本机监听检查通过，客户端外网连接请实测。'], exitCode: 0 })
     jobs.save()
@@ -206,6 +210,19 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
       const path = new URL(request.url, 'http://localhost').pathname
       if (path.startsWith('/api/')) {
         if (!['GET', 'POST'].includes(request.method)) return json(response, 405, { error: '请求方法不支持。' })
+        if (path === '/api/peer') {
+          if ((!demo && !publicOrigin) || !authorized(fleet.data.hash, request.headers.authorization)) return json(response,401,{error:'授权无效'})
+          if (!current) return json(response,503,{error:'正在初始化'})
+          if (request.method === 'GET') return json(response,200,exportPanel(current,nodeExports(demo).nodes,fleet.data.allowRestart))
+          const { action } = await body(request)
+          if (!fleet.data.allowRestart || !authorized(fleet.data.hash,request.headers.authorization) ||
+              !current.installed || !['xray-restart','hy2-restart'].includes(action)) return json(response,403,{error:'未授权'})
+          jobs.start(action,{})
+          return json(response,202,{accepted:true})
+        }
+        if (!demo && !publicOrigin && (path==='/api/servers' || path.startsWith('/api/subscription/'))) {
+          return json(response,403,{error:'多机管理需要配置 HTTPS 的 PANEL_ORIGIN 并关闭公网明文访问。'})
+        }
         const publicHttpOrigin = allowPublicHttp && externalHost && request.headers.origin?.startsWith('http://')
         if (request.method === 'POST' && !acceptedOrigins.has(request.headers.origin) && !publicHttpOrigin) return json(response, 403, { error: '请求来源不匹配。' })
         if (path === '/api/session' && request.method === 'GET') return json(response, 200, { authenticated: Boolean(sessionFor(request)), demo })
@@ -228,8 +245,18 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
           response.setHeader('Set-Cookie', `xray_console_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${origin.startsWith('https:') ? '; Secure' : ''}`)
           return json(response, 200, { ok: true })
         }
+        if (path.startsWith('/api/subscription/') && request.method === 'GET') {
+          const content = fleet.feed(path)
+          if (!content) return json(response, 404, { error: '订阅不可用' })
+          response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
+          return response.end(content)
+        }
         const token = sessionFor(request)
         if (!token) return json(response, 401, { error: '请先登录管理台。' })
+        if (path === '/api/servers') {
+          const result = request.method === 'GET' ? fleet.list() : await fleet.perform(await body(request))
+          return json(response,200,result)
+        }
         if (path === '/api/logout' && request.method === 'POST') { sessions.delete(token); response.setHeader('Set-Cookie', 'xray_console_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); broadcast(); return json(response, 200, { ok: true }) }
         await ready
         if (path === '/api/snapshot' && request.method === 'GET') return json(response, 200, { ...current, jobs: jobs.items })
@@ -288,6 +315,6 @@ export function createPanel({ demo = false, username = 'admin', password = '', d
       else response.end()
     }
   })
-  server.on('close', () => { clearInterval(interval); for (const client of clients.keys()) client.end() })
+  server.on('close', () => { clearInterval(interval); fleet.close(); for (const client of clients.keys()) client.end() })
   return { server, jobs, ready, stopJobs: () => scriptExecute.stop?.(), closeStreams: () => { for (const client of clients.keys()) client.end() } }
 }
